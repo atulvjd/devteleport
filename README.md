@@ -1,5 +1,7 @@
 # DevTeleport 0.2.3 — Apple Silicon release candidate
 
+Unreleased source addition: [encrypted shared snapshot storage and integrity checking](docs/SNAPSHOT-STORE.md), available through the CLI and the desktop Snapshot library. Existing published downloads do not include it.
+
 **Your development environment. Anywhere. Exactly where you left off.**
 
 Capture saved development state on one Mac, transfer an encrypted snapshot, and reconstruct an independent workspace on another. Native ARM64 Electron app, CLI and VS Code extension. Local-first; no cloud account, paid API, analytics or telemetry.
