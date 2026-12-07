@@ -118,6 +118,7 @@ export interface Manifest {
 }
 export type CliOptions = CaptureOptions &
   RestoreOptions & {
+    store?: string;
     packageDirectory?: string;
     script?: string;
     start?: boolean;

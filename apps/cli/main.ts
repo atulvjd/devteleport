@@ -4,6 +4,16 @@ import type {
   CliOptions,
   RestoreOptions,
 } from "../../packages/core/types.ts";
+import {
+  initStore,
+  captureToStore,
+  importToStore,
+  listStore,
+  exportFromStore,
+  restoreFromStore,
+  fsckStore,
+  fsckSnapshot,
+} from "../../packages/core/store.ts";
 import { scanEnvironment } from "../../packages/core/environment.ts";
 import { runProject } from "../../packages/core/startup.ts";
 import { setupDirectory } from "../../packages/core/setup.ts";
@@ -101,6 +111,7 @@ const valued = new Set([
   "env-file",
   "package-directory",
   "script",
+  "store",
 ]);
 const flags = new Set([
   "dry-run",
@@ -156,6 +167,18 @@ try {
     (options.planId !== undefined || options.installDirectories !== undefined)
   )
     throw new Error("--plan-id and --install-at are supported only by setup.");
+  if (
+    options.store !== undefined &&
+    ![
+      "store-capture",
+      "store-import",
+      "store-export",
+      "store-restore",
+    ].includes(command ?? "")
+  )
+    throw new Error(
+      "--store is supported by store-capture, store-import, store-export and store-restore.",
+    );
   if (process.env.DEVTELEPORT_PROGRESS === "1") {
     const secrets = activitySecrets();
     options.onInstallState = (report) =>
@@ -212,6 +235,65 @@ try {
   }
   let result;
   switch (command) {
+    case "store-init":
+      if (!positional[0])
+        throw new Error("Provide a new snapshot store directory");
+      result = await initStore(positional[0], await password());
+      break;
+    case "store-capture":
+      if (!options.store) throw new Error("Provide --store DIRECTORY");
+      result = await captureToStore(options.store, {
+        ...options,
+        root: options.root ?? positional[0] ?? ".",
+        password: await password(),
+      });
+      break;
+    case "store-import":
+      if (!options.store || !positional[0])
+        throw new Error("Provide an archive and --store DIRECTORY");
+      result = await importToStore(
+        options.store,
+        positional[0],
+        await password(),
+        options.base,
+      );
+      break;
+    case "store-list":
+      if (!positional[0]) throw new Error("Provide the store directory");
+      result = await listStore(positional[0], await password());
+      break;
+    case "store-export":
+      if (!options.store || !positional[0] || !options.target)
+        throw new Error(
+          "Provide a checkpoint ID, --store DIRECTORY and --target FILE.dtp",
+        );
+      result = await exportFromStore(
+        options.store,
+        positional[0],
+        options.target,
+        await password(),
+      );
+      break;
+    case "store-restore":
+      if (!options.store || !positional[0] || !options.target)
+        throw new Error(
+          "Provide a checkpoint ID, --store DIRECTORY and --target NEW_DIRECTORY",
+        );
+      result = await restoreFromStore(options.store, positional[0], {
+        ...options,
+        password: await password(),
+      });
+      break;
+    case "fsck": {
+      if (!positional[0])
+        throw new Error("Provide a store directory or archive file");
+      const pass = await password();
+      result = (await fs.stat(positional[0])).isDirectory()
+        ? await fsckStore(positional[0], pass)
+        : await fsckSnapshot(positional[0], pass, options.base);
+      if (!result.ok) process.exitCode = 2;
+      break;
+    }
     case "keygen":
       if (!options.target) throw new Error("Provide --target key prefix");
       result = await generateSigningKeys(options.target, await password());
@@ -448,7 +530,7 @@ try {
         throw new Error("Unknown command: " + command);
       result = {
         usage:
-          "devteleport environment DIR | run-project DIR --dry-run | run-project DIR --package-directory DIR --script NAME --plan-id ID --approve-execution | inspect | capture --name NAME [--include-db] [--include-volumes] [--include-ignored] [--exclude-generated] [--env-file PATH] [--base FULL.dtp] [--dry-run] | restore FILE --target DIR [--base FULL.dtp] [--dry-run] | setup DIR [--install --approve-execution] [--dry-run] | verify DIR [--snapshot FILE] | diff FILE [DIR | --snapshot NEWER] [--include-git] | recover DIR | history DIR | services DIR [--start --approve-execution] | export/import FILE --target FILE | keygen --target PREFIX | sign FILE --key PRIVATE | check-signature FILE --key PUBLIC",
+          "devteleport store-init DIR | store-capture PROJECT --store DIR | store-import FILE --store DIR [--base FULL.dtp] | store-list DIR | store-export ID --store DIR --target FILE.dtp | store-restore ID --store DIR --target NEW_DIR [--dry-run] | fsck STORE_OR_ARCHIVE [--base FULL.dtp] | environment DIR | run-project DIR --dry-run | run-project DIR --package-directory DIR --script NAME --plan-id ID --approve-execution | inspect | capture --name NAME [--include-db] [--include-volumes] [--include-ignored] [--exclude-generated] [--env-file PATH] [--base FULL.dtp] [--dry-run] | restore FILE --target DIR [--base FULL.dtp] [--dry-run] | setup DIR [--install --approve-execution] [--dry-run] | verify DIR [--snapshot FILE] | diff FILE [DIR | --snapshot NEWER] [--include-git] | recover DIR | history DIR | services DIR [--start --approve-execution] | export/import FILE --target FILE | keygen --target PREFIX | sign FILE --key PRIVATE | check-signature FILE --key PUBLIC",
         security:
           "Encrypted snapshots require a passphrase. Never put passphrases in command arguments. Use interactive input or DEVTELEPORT_PASSWORD.",
         database:

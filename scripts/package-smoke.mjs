@@ -78,6 +78,30 @@ try {
     }),
   );
   assert.equal(verification.ok, true);
+  const store = path.join(temp, "store");
+  const command = (args) =>
+    JSON.parse(
+      execFileSync(installed, args, {
+        env,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      }),
+    );
+  command(["store-init", store]);
+  const checkpoint = command(["store-import", archive, "--store", store]);
+  assert(command(["fsck", store]).ok);
+  command([
+    "store-restore",
+    checkpoint.checkpoint,
+    "--store",
+    store,
+    "--target",
+    path.join(temp, "store-restored"),
+  ]);
+  assert.equal(
+    await fs.readFile(path.join(temp, "store-restored", "hello.txt"), "utf8"),
+    "installed package",
+  );
   console.log(
     "PASS: installed CLI inspects, captures format 2, diffs, restores after source removal and verifies the authenticated archive without a repository clone.",
   );

@@ -18,6 +18,7 @@ const allowed = new Set([
   "package/docs/TROUBLESHOOTING.md",
   "package/docs/INCLUDE-IGNORED.md",
   "package/docs/WORKSPACE-READINESS.md",
+  "package/docs/SNAPSHOT-STORE.md",
 ]);
 for (const file of files) {
   assert(

@@ -65,6 +65,10 @@ Add `--exclude-generated` to skip dependency/build/cache directories at every le
 
 Exit 0 means command success. Exit 1 indicates an error. `diff` returns 2 for differences; `verify` returns 2 for verification mismatches. Snapshot signatures establish authorship only relative to the externally trusted public key.
 
+## Shared snapshot store (unreleased)
+
+The source CLI adds `store-init DIR`, `store-capture PROJECT --store DIR`, `store-import FILE --store DIR`, `store-list DIR`, `store-export ID --store DIR --target FILE.dtp`, `store-restore ID --store DIR --target NEW_DIR` and `fsck STORE_OR_ARCHIVE`. Store captures share encrypted content across checkpoints. Full export remains portable without its store. `fsck` is read-only and exits 2 for failed content checks. Read the [snapshot store guide](SNAPSHOT-STORE.md) for review, passphrase, import, integrity and backup requirements. These commands are not in existing public packages.
+
 ## Optional components and execution
 
 Capture PostgreSQL or plain stopped local named volumes only through explicit project configuration in `devteleport.json` and the corresponding include flag. Git, PostgreSQL client tools, Docker/Compose and package managers are external prerequisites for operations that use them; they are not bundled or installed automatically.

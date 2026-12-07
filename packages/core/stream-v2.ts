@@ -1159,3 +1159,136 @@ export async function restoreV2(file: string, options: RestoreOptions) {
     await fs.rm(decoded.work, { recursive: true, force: true });
   }
 }
+
+/** Visit authenticated archive payloads without exposing private staging paths. */
+export async function visitSnapshotPayloads<T>(
+  file: string,
+  password: string,
+  base: string | undefined,
+  visitor: (
+    manifest: Manifest,
+    payloads: {
+      size: number;
+      checksum: string;
+      open: () => AsyncIterable<Buffer>;
+    }[],
+  ) => Promise<T>,
+) {
+  if (!(await isV2(file))) {
+    const manifest = await readSnapshot(file, password);
+    const entries = [
+      ...manifest.files.filter((entry) => entry.type === "file"),
+      ...manifest.databases,
+      ...(manifest.volumes ?? []),
+    ];
+    return visitor(
+      manifest,
+      blobs(manifest).map((blob, index) => {
+        return {
+          ...blob,
+          open: async function* () {
+            yield Buffer.from(entries[index].data!, "base64");
+          },
+        };
+      }),
+    );
+  }
+  const decoded = await openSnapshot(file, password, base);
+  try {
+    let offset = decoded.offset;
+    const payloads = blobs(decoded.metadata).map((blob) => {
+      const start = offset;
+      offset += blob.size;
+      return { ...blob, open: () => range(decoded.payload, start, blob.size) };
+    });
+    return await visitor(decoded.metadata, payloads);
+  } finally {
+    await fs.rm(decoded.work, { recursive: true, force: true });
+  }
+}
+
+export { validateV2 as validateStreamingManifest };
+
+/** Export a validated inventory and verified blob streams as a portable full archive. */
+export async function writeFullSnapshot(
+  output: string,
+  manifest: Manifest,
+  password: string,
+  read: (blob: { size: number; checksum: string }) => AsyncIterable<Buffer>,
+) {
+  if (password.length < 12)
+    throw new Error("Use an encryption passphrase of at least 12 characters.");
+  const metadata = validateV2(manifest);
+  if (metadata.formatVersion !== 2)
+    throw new Error("Portable export requires a full inventory");
+  const bytes = Buffer.from(JSON.stringify(metadata));
+  if (bytes.length > V2_LIMITS.metadata)
+    throw new Error("Streaming metadata exceeds limit");
+  const target = path.resolve(output);
+  if (await present(target))
+    throw new Error("Destination already exists; it was not overwritten.");
+  await available(
+    path.dirname(target),
+    blobs(metadata).reduce((sum, blob) => sum + blob.size, 0),
+  );
+  const work = await fs.mkdtemp(
+    path.join(path.dirname(target), ".devteleport-export-"),
+  );
+  await fs.chmod(work, 0o700);
+  const partial = path.join(work, "archive.partial");
+  const header = Buffer.concat([
+    Buffer.from("DTP2"),
+    crypto.randomBytes(16),
+    crypto.randomBytes(12),
+  ]);
+  let archiveKey: Buffer | undefined;
+  try {
+    archiveKey = await derive(password, header.subarray(4, 20));
+    const cipher = crypto.createCipheriv(
+      "aes-256-gcm",
+      archiveKey,
+      header.subarray(20),
+    );
+    cipher.setAAD(header);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(bytes.length);
+    async function* content() {
+      yield length;
+      yield bytes;
+      for (const blob of blobs(metadata)) {
+        throwIfCancelled();
+        const actual = crypto.createHash("sha256");
+        let count = 0;
+        for await (const chunk of read(blob)) {
+          count += chunk.length;
+          if (count > blob.size)
+            throw new Error("Stored payload size mismatch");
+          actual.update(chunk);
+          yield chunk;
+        }
+        if (count !== blob.size || actual.digest("hex") !== blob.checksum)
+          throw new Error("Stored payload checksum mismatch");
+      }
+    }
+    const stream = createWriteStream(partial, { flags: "wx", mode: 0o600 });
+    stream.write(header);
+    await pipeline(Readable.from(content()), cipher, stream);
+    await fs.appendFile(partial, cipher.getAuthTag());
+    const handle = await fs.open(partial, "r+");
+    try {
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    throwIfCancelled();
+    await publishNoReplace(partial, target);
+    return {
+      output: target,
+      formatVersion: 2,
+      fileCount: metadata.files.length,
+    };
+  } finally {
+    archiveKey?.fill(0);
+    await fs.rm(work, { recursive: true, force: true });
+  }
+}
