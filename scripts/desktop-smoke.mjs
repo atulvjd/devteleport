@@ -723,7 +723,7 @@ try {
         .getPropertyValue("--bg")
         .trim(),
     ),
-    "#f4f6fa",
+    "#f4f7f9",
   );
   const expectedBounds = await app.evaluate(
     ({ BrowserWindow, Menu, screen }) => {

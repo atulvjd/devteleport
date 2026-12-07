@@ -21,6 +21,7 @@ const applicationVersion = require(
 ).version;
 let running = null;
 let setupReview = null;
+const storeReviews = new Map();
 if (process.env.DEVTELEPORT_USER_DATA)
   app.setPath("userData", process.env.DEVTELEPORT_USER_DATA);
 let win;
@@ -247,6 +248,12 @@ ipcMain.handle("operation", async (event, input) => {
   if (
     !input ||
     ![
+      "store-init",
+      "store-capture",
+      "store-list",
+      "store-export",
+      "store-restore",
+      "fsck",
       "environment",
       "run-project",
       "diff",
@@ -285,6 +292,22 @@ ipcMain.handle("operation", async (event, input) => {
       throw new Error("Choose the last verified restored project for startup.");
     if (!input.dryRun && input.approveExecution !== true)
       throw new Error("Approve project script execution first.");
+  }
+  let storeReviewIdentity;
+  if (["store-capture", "store-restore"].includes(input.action)) {
+    storeReviewIdentity = require("node:crypto")
+      .createHash("sha256")
+      .update(JSON.stringify({ ...input, dryRun: undefined }))
+      .digest("hex");
+    if (input.dryRun) storeReviews.delete(input.action);
+    else {
+      const reviewed = storeReviews.get(input.action);
+      storeReviews.delete(input.action);
+      if (reviewed !== storeReviewIdentity)
+        throw new Error(
+          "Review the current store capture or restore options before continuing.",
+        );
+    }
   }
   let setupIdentity;
   if (input.action === "setup") {
@@ -346,15 +369,14 @@ ipcMain.handle("operation", async (event, input) => {
     args.push("--base", input.base);
   }
   if (input.action === "capture") args.push("--format", "2");
-  if (input.action === "capture") {
-    args.push(
-      "--root",
-      input.source,
-      "--name",
-      input.name,
-      "--output",
-      input.output,
-    );
+  if (["capture", "store-capture"].includes(input.action)) {
+    args.push("--root", input.source, "--name", input.name);
+    if (input.action === "capture") args.push("--output", input.output);
+    else {
+      if (typeof input.store !== "string" || !path.isAbsolute(input.store))
+        throw new Error("Choose an absolute snapshot store path");
+      args.push("--store", input.store);
+    }
     if (input.dryRun) args.push("--dry-run");
     if (input.envFiles !== undefined) {
       if (
@@ -394,7 +416,17 @@ ipcMain.handle("operation", async (event, input) => {
   } else if (input.action === "pairing-info") {
     args.push("--pairing", input.pairing);
   } else {
-    args.push(input.source);
+    if (["store-restore", "store-export"].includes(input.action)) {
+      if (
+        typeof input.checkpoint !== "string" ||
+        !/^[a-f0-9]{64}$/.test(input.checkpoint)
+      )
+        throw new Error("Choose a checkpoint from the store");
+      if (typeof input.target !== "string" || !path.isAbsolute(input.target))
+        throw new Error("Choose an absolute new destination");
+      args.push(input.checkpoint, "--store", input.source);
+      if (input.action === "store-export") args.push("--target", input.target);
+    } else args.push(input.source);
     if (input.action === "run-project") {
       if (input.dryRun) args.push("--dry-run");
       else {
@@ -427,7 +459,7 @@ ipcMain.handle("operation", async (event, input) => {
         );
       args.push("--pairing", input.pairing, "--approve-peer");
     }
-    if (input.action === "restore") {
+    if (["restore", "store-restore"].includes(input.action)) {
       if (!path.isAbsolute(input.target))
         throw new Error("Use an absolute destination path");
       args.push("--target", input.target);
@@ -612,6 +644,10 @@ ipcMain.handle("operation", async (event, input) => {
         : setTimeout(
             () => child.cancel(),
             [
+              "store-capture",
+              "store-restore",
+              "store-export",
+              "fsck",
               "send",
               "receive",
               "capture",
@@ -705,7 +741,10 @@ ipcMain.handle("operation", async (event, input) => {
             "Operation cancelled. Review any incomplete new output before retrying; existing data was not overwritten.",
           ),
         );
-      if (code !== 0 && !(input.action === "diff" && code === 2))
+      if (
+        code !== 0 &&
+        !(["diff", "fsck"].includes(input.action) && code === 2)
+      )
         return reject(
           new Error(
             safe(
@@ -727,7 +766,7 @@ ipcMain.handle("operation", async (event, input) => {
       try {
         const result = JSON.parse(stdout);
         if (
-          input.action === "restore" &&
+          ["restore", "store-restore"].includes(input.action) &&
           !input.dryRun &&
           !input.install &&
           result.dependencies?.packages?.length
@@ -749,6 +788,10 @@ ipcMain.handle("operation", async (event, input) => {
           });
           await dataWrites;
         }
+        if (storeReviewIdentity && input.dryRun)
+          storeReviews.set(input.action, storeReviewIdentity);
+        if (input.action === "store-restore" && !input.dryRun)
+          awaitSummary({ ...input, action: "restore" }, result);
         if (input.action === "setup" && input.dryRun)
           setupReview = { identity: setupIdentity, id: result.id };
         if (input.action === "history")

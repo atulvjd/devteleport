@@ -1275,6 +1275,7 @@ function setBusy(value) {
   syncReviewActions();
   syncSetupActions();
   syncStartup();
+  syncStoreActions();
   $("consoleClear").disabled = value || !consoleRun;
 }
 async function execute(input) {
@@ -1351,40 +1352,47 @@ async function execute(input) {
         input.install &&
         result.dependencies?.blockers?.length) ||
         (input.action === "setup" && result.blockers?.length));
-    const summary = setupBlocked
-      ? input.action === "setup"
-        ? "Resolve the dependency setup issues below and review the selected packages again. Your restored files remain available."
-        : "Resolve the dependency setup issues below and review again, or turn installation off to restore files only."
-      : input.dryRun
-        ? "Check the plan above. Change any options, then review again before continuing."
-        : input.action === "capture"
-          ? "Your encrypted snapshot was created and authenticated. Find it in your snapshot library."
-          : input.action === "restore"
-            ? input.install
-              ? "Your files were restored, dependencies installed and files verified. Follow the startup guide above."
-              : "Your files were restored and verified. Follow the dependency and startup guide above."
-            : input.action === "setup"
-              ? "The selected dependency installations completed. Use the startup guide when your services and environment are ready."
-              : input.action === "verify"
-                ? result.ok
-                  ? "The workspace verification completed successfully."
-                  : "Some entries differ. Review the technical details."
-                : "The operation completed. Technical details are available below.";
+    const summary =
+      input.action === "fsck"
+        ? result.ok
+          ? "All checked content authenticated successfully."
+          : "Missing or damaged content was found. Review the integrity report below; no content was changed."
+        : setupBlocked
+          ? input.action === "setup"
+            ? "Resolve the dependency setup issues below and review the selected packages again. Your restored files remain available."
+            : "Resolve the dependency setup issues below and review again, or turn installation off to restore files only."
+          : input.dryRun
+            ? "Check the plan above. Change any options, then review again before continuing."
+            : input.action === "capture"
+              ? "Your encrypted snapshot was created and authenticated. Find it in your snapshot library."
+              : input.action === "restore"
+                ? input.install
+                  ? "Your files were restored, dependencies installed and files verified. Follow the startup guide above."
+                  : "Your files were restored and verified. Follow the dependency and startup guide above."
+                : input.action === "setup"
+                  ? "The selected dependency installations completed. Use the startup guide when your services and environment are ready."
+                  : input.action === "verify"
+                    ? result.ok
+                      ? "The workspace verification completed successfully."
+                      : "Some entries differ. Review the technical details."
+                    : "The operation completed. Technical details are available below.";
     activity(
       result.ok === false || setupBlocked ? "error" : "success",
-      setupBlocked
-        ? "Dependency setup needs attention."
-        : input.dryRun
-          ? "Your review is ready."
-          : input.action === "capture"
-            ? "Your snapshot is ready."
-            : input.action === "restore"
-              ? "Welcome back to your workspace."
-              : input.action === "inspect"
-                ? "Workspace inspected."
-                : "All done.",
+      result.ok === false
+        ? "Integrity check needs attention."
+        : setupBlocked
+          ? "Dependency setup needs attention."
+          : input.dryRun
+            ? "Your review is ready."
+            : input.action === "capture"
+              ? "Your snapshot is ready."
+              : input.action === "restore"
+                ? "Welcome back to your workspace."
+                : input.action === "inspect"
+                  ? "Workspace inspected."
+                  : "All done.",
       summary,
-      setupBlocked ? "Needs attention" : "Completed",
+      result.ok === false || setupBlocked ? "Needs attention" : "Completed",
     );
     if (input.dryRun && ["capture", "restore"].includes(input.action))
       renderReview(input.action, result, input);
@@ -1411,6 +1419,10 @@ async function execute(input) {
       syncComponents();
       $("inspectorResult").textContent = JSON.stringify(result, null, 2);
       navigate("workspace");
+    }
+    if (input.action === "store-restore" && !input.dryRun) {
+      renderSetup(result.dependencies, input, true);
+      $("startupPanel").hidden = false;
     }
     if (input.action === "history") await renderLibrary(result);
     if (input.action === "pairing-info")
@@ -1730,6 +1742,7 @@ $("reviewEnvironment").onclick = async () => {
     });
     if (source !== $("source").value) return;
     environmentSelection = new Set();
+    syncStoreActions();
     const panel = $("environmentSelection");
     panel.replaceChildren();
     panel.hidden = false;
@@ -1751,6 +1764,7 @@ $("reviewEnvironment").onclick = async () => {
       checkbox.onchange = () => {
         if (checkbox.checked) environmentSelection.add(file.path);
         else environmentSelection.delete(file.path);
+        syncStoreActions();
         syncReviewActions();
       };
       label.append(checkbox, text);
@@ -2000,3 +2014,197 @@ function showStartupUrls(text) {
     } catch {}
   }
 }
+
+const storeReviews = new Map();
+function storeInput(action, dryRun = false) {
+  if (action === "store-capture")
+    return {
+      ...inputFor("capture", dryRun),
+      action,
+      base: undefined,
+      store: $("storePath").value,
+      password: $("storePassword").value,
+    };
+  return {
+    action,
+    dryRun,
+    source: $("storePath").value,
+    password: $("storePassword").value,
+    checkpoint: $("storeCheckpoint").value,
+    target: $("storeTarget").value,
+    toolDirectories: $("toolDirectories").value,
+  };
+}
+function storeReviewKey(input) {
+  return JSON.stringify({ ...input, dryRun: undefined });
+}
+function syncStoreActions() {
+  $("captureStore").disabled =
+    busy ||
+    storeReviews.get("store-capture") !==
+      storeReviewKey(storeInput("store-capture"));
+  $("restoreStore").disabled =
+    busy ||
+    storeReviews.get("store-restore") !==
+      storeReviewKey(storeInput("store-restore"));
+}
+for (const element of document.querySelectorAll("input, select, textarea")) {
+  element.addEventListener("input", syncStoreActions);
+  element.addEventListener("change", syncStoreActions);
+}
+$("chooseStore").onclick = async () => {
+  try {
+    const chosen = await window.teleport.choose("directory");
+    if (chosen) {
+      $("storePath").value = chosen;
+      syncStoreActions();
+    }
+  } catch (error) {
+    showError(error);
+  }
+};
+async function storeAction(action, dryRun = false) {
+  const input = storeInput(action, dryRun),
+    key = storeReviewKey(input);
+  if (dryRun) {
+    storeReviews.delete(action);
+    const review = $(
+      action === "store-capture" ? "storeCaptureReview" : "storeRestoreReview",
+    );
+    review.replaceChildren();
+    review.hidden = true;
+  }
+  try {
+    const result = await execute(input);
+    const panel = $("storeResult");
+    panel.replaceChildren();
+    if (action === "store-init")
+      panel.append(row("Store initialized", result.store));
+    if (action === "store-list") {
+      const select = $("storeCheckpoint");
+      select.replaceChildren();
+      for (const checkpoint of result.checkpoints) {
+        const option = document.createElement("option");
+        option.value = checkpoint.checkpoint;
+        option.textContent =
+          checkpoint.name +
+          " · " +
+          new Date(checkpoint.createdAt).toLocaleString();
+        select.append(option);
+      }
+      if (!result.checkpoints.length) {
+        const option = document.createElement("option");
+        option.value = "";
+        option.textContent = "No checkpoints yet";
+        select.append(option);
+      }
+      panel.append(
+        row("Encrypted checkpoints", String(result.checkpoints.length)),
+      );
+    }
+    if (action === "fsck") {
+      panel.append(
+        row(
+          result.ok ? "Integrity check passed" : "Store needs attention",
+          result.checkedSnapshots +
+            " checkpoints · " +
+            result.checkedObjects +
+            " objects checked",
+        ),
+      );
+      detailList(panel, "Missing objects", result.missing || []);
+      detailList(
+        panel,
+        "Damaged entries",
+        (result.corrupt || []).map(
+          (item) => item.kind + " " + item.id + " · " + item.reason,
+        ),
+      );
+      detailList(
+        panel,
+        "Unreferenced objects",
+        result.unreferencedObjects || [],
+      );
+      for (const warning of result.warnings || [])
+        panel.append(row("Store notice", warning));
+    }
+    if (["store-capture", "store-restore"].includes(action)) {
+      if (dryRun) {
+        const review = $(
+          action === "store-capture"
+            ? "storeCaptureReview"
+            : "storeRestoreReview",
+        );
+        review.replaceChildren();
+        review.hidden = false;
+        renderInventory(review, result);
+        if (result.readiness) {
+          for (const check of result.readiness.checks)
+            review.append(
+              row(
+                check.name,
+                check.state + (check.fix ? " · " + check.fix : ""),
+              ),
+            );
+        }
+        if (result.readiness?.ready !== false) storeReviews.set(action, key);
+      } else {
+        storeReviews.delete(action);
+        panel.append(
+          row(
+            action === "store-capture"
+              ? "Checkpoint captured"
+              : "Checkpoint restored",
+            result.checkpoint,
+          ),
+        );
+        if (action === "store-capture") {
+          panel.append(
+            row(
+              "Stored new content",
+              result.newObjects + " objects · " + size(result.newBytes),
+            ),
+          );
+          panel.append(
+            row(
+              "Reused content",
+              result.reusedReferences +
+                " file/component references · " +
+                size(result.reusedBytes),
+            ),
+          );
+        }
+      }
+    }
+    return result;
+  } catch (error) {
+    storeReviews.delete(action);
+    throw error;
+  } finally {
+    syncStoreActions();
+  }
+}
+for (const [id, action, dry] of [
+  ["initStore", "store-init", false],
+  ["listStore", "store-list", false],
+  ["checkStore", "fsck", false],
+  ["reviewStoreCapture", "store-capture", true],
+  ["captureStore", "store-capture", false],
+  ["reviewStoreRestore", "store-restore", true],
+  ["restoreStore", "store-restore", false],
+])
+  $(id).onclick = () => storeAction(action, dry).catch(() => {});
+$("exportStore").onclick = async () => {
+  try {
+    const output = await window.teleport.savePath({ kind: "snapshot" });
+    if (!output) return;
+    const input = storeInput("store-export");
+    input.target = output;
+    const result = await execute(input);
+    $("storeResult").replaceChildren(
+      row("Standalone snapshot exported", result.output),
+    );
+  } catch (error) {
+    showError(error);
+  }
+};

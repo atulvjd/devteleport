@@ -775,6 +775,110 @@ Choose a project above, then select Inspect.</pre>
         </article>
       </section>
       <section data-pane="library" hidden>
+        <article class="card" id="storePanel">
+          <div class="store-header">
+            <span class="store-mark"
+              ><svg class="icon" aria-hidden="true">
+                <use href="#i-layers" /></svg
+            ></span>
+            <div>
+              <h2>Shared snapshot store</h2>
+              <p>
+                Keep checkpoints together. Unchanged files share encrypted
+                storage.
+              </p>
+            </div>
+          </div>
+          <div class="store-grid">
+            <div class="store-column">
+              <span class="section-number">01 / YOUR STORE</span>
+              <h3>Connect once. Keep capturing.</h3>
+              <p>
+                Unlock an existing store, or enter a new folder path to create
+                one.
+              </p>
+              <label for="storePath">Store folder</label>
+              <div class="row">
+                <input
+                  id="storePath"
+                  placeholder="Path to your snapshot store"
+                /><button id="chooseStore">Browse…</button>
+              </div>
+              <label for="storePassword">Store passphrase</label>
+              <input
+                id="storePassword"
+                type="password"
+                autocomplete="off"
+                placeholder="At least 12 characters for a new store"
+              />
+              <div class="row wrap">
+                <button id="listStore">Unlock checkpoints</button
+                ><button id="initStore" class="quiet">
+                  Initialize new store</button
+                ><button id="checkStore" class="quiet">Check integrity</button>
+              </div>
+              <div class="store-capture">
+                <span class="section-number">SAVE ANOTHER CHECKPOINT</span>
+                <p>
+                  Uses your current workspace and the options selected in
+                  Capture.
+                </p>
+                <div class="row wrap">
+                  <button id="reviewStoreCapture">
+                    Review checkpoint capture</button
+                  ><button id="captureStore" class="primary" disabled>
+                    Capture checkpoint
+                  </button>
+                </div>
+                <div
+                  id="storeCaptureReview"
+                  class="review-summary"
+                  hidden
+                ></div>
+              </div>
+            </div>
+            <div class="store-column">
+              <span class="section-number">02 / YOUR CHECKPOINT</span>
+              <h3>Pick up from a saved moment.</h3>
+              <p>
+                Restore files and Git to a new folder, or export a snapshot to
+                share.
+              </p>
+              <label for="storeCheckpoint">Checkpoint</label
+              ><select id="storeCheckpoint">
+                <option value="">
+                  Unlock the store to choose a checkpoint
+                </option>
+              </select>
+              <label for="storeTarget">New destination folder</label
+              ><input
+                id="storeTarget"
+                placeholder="A new project folder for files and Git"
+              />
+              <p class="hint">
+                DevTeleport creates this folder. Existing folders are never
+                overwritten.
+              </p>
+              <div class="action-panel">
+                <div class="row wrap">
+                  <button id="reviewStoreRestore">
+                    Review files &amp; Git restore</button
+                  ><button id="restoreStore" class="primary" disabled>
+                    Restore files &amp; Git
+                  </button>
+                </div>
+                <button id="exportStore" class="text-button">
+                  Export standalone snapshot…
+                  <svg class="icon" aria-hidden="true">
+                    <use href="#i-arrow" />
+                  </svg>
+                </button>
+              </div>
+              <div id="storeRestoreReview" class="review-summary" hidden></div>
+            </div>
+          </div>
+          <div id="storeResult" aria-live="polite"></div>
+        </article>
         <article class="card">
           <div class="row">
             <h2>Your encrypted snapshots.</h2>
