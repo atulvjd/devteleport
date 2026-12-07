@@ -24,7 +24,7 @@ try {
   );
   await fs.writeFile(
     path.join(source, ".env"),
-    "MY_VALUE=my-fixture-private-value\n",
+    'EMPTY=\nMY_VALUE="my-fixture-private-value" # local fixture configuration\n',
   );
   await fs.writeFile(
     path.join(source, ".env.local"),

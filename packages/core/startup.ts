@@ -80,9 +80,16 @@ export async function runProject(
       const text = await readEnvironmentFile(handle);
       if (text === null) continue;
       for (const match of text.matchAll(
-        /^\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=\s*(.*)$/gm,
+        /^[ \t]*(?:export[ \t]+)?[A-Za-z_][A-Za-z0-9_]*[ \t]*=[ \t]*([^\r\n]*)$/gm,
       )) {
-        const value = match[1].trim().replace(/^['"]|['"]$/g, "");
+        const raw = match[1].trim();
+        const quoted = raw.match(/^"((?:\\.|[^"\\])*)"|^'([^']*)'|^`([^`]*)`/);
+        let value = quoted
+          ? (quoted[1] ?? quoted[2] ?? quoted[3])
+          : raw.split("#", 1)[0].trim();
+        if (quoted?.[1] !== undefined)
+          value = value.replace(/\\n/g, "\n").replace(/\\r/g, "\r");
+        if (raw.length >= 4) secrets.push(raw);
         if (value.length >= 4) secrets.push(value);
       }
     } finally {

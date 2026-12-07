@@ -300,3 +300,89 @@ test("omitted environment files leave names-only setup hints in full snapshots",
       assert(!review.files.some((file) => file.path === ".env"));
     }
   }));
+
+test("startup filters known env values following empty assignments with LF and CRLF", async () =>
+  fixture(async (_root, source) => {
+    await fs.writeFile(
+      path.join(source, "package.json"),
+      JSON.stringify({
+        name: "empty-env-filter",
+        scripts: { dev: "node server.cjs" },
+      }),
+    );
+    await fs.writeFile(
+      path.join(source, "server.cjs"),
+      "console.log('private-after-empty-fixture');console.log('private-after-second-empty');",
+    );
+    for (const newline of ["\n", "\r\n"]) {
+      await fs.writeFile(
+        path.join(source, ".env"),
+        [
+          "EMPTY=",
+          "CUSTOM_VALUE=private-after-empty-fixture",
+          "OTHER_EMPTY=",
+          "NEXT_VALUE=private-after-second-empty",
+          "",
+        ].join(newline),
+      );
+      const review = await runProject(source, { dryRun: true });
+      const logs: string[] = [];
+      await runProject(source, {
+        packageDirectory: ".",
+        script: "dev",
+        planId: review.id,
+        approveExecution: true,
+        onLog: (event) => logs.push(event.text),
+      });
+      assert(!logs.join("\n").includes("private-after-empty-fixture"));
+      assert(!logs.join("\n").includes("private-after-second-empty"));
+      assert(logs.some((line) => line.includes("[REDACTED]")));
+    }
+  }));
+
+test("startup filters environment values with inline comments and quote characters", async () =>
+  fixture(async (_root, source) => {
+    await fs.writeFile(
+      path.join(source, "package.json"),
+      JSON.stringify({
+        name: "comment-env-filter",
+        scripts: { dev: "node server.cjs" },
+      }),
+    );
+    const cases = [
+      {
+        env: "CUSTOM=private-comment-fixture # explanatory text\n",
+        value: "private-comment-fixture",
+      },
+      {
+        env: 'CUSTOM="private-double-quote" # explanatory text\n',
+        value: "private-double-quote",
+      },
+      {
+        env: "CUSTOM='private-single-quote' # explanatory text\n",
+        value: "private-single-quote",
+      },
+      {
+        env: 'CUSTOM="private-hash#inside" # explanatory text\n',
+        value: "private-hash#inside",
+      },
+    ];
+    for (const sample of cases) {
+      await fs.writeFile(path.join(source, ".env"), sample.env);
+      await fs.writeFile(
+        path.join(source, "server.cjs"),
+        "console.log(" + JSON.stringify(sample.value) + ");",
+      );
+      const review = await runProject(source, { dryRun: true });
+      const logs: string[] = [];
+      await runProject(source, {
+        packageDirectory: ".",
+        script: "dev",
+        planId: review.id,
+        approveExecution: true,
+        onLog: (event) => logs.push(event.text),
+      });
+      assert(!logs.join("\n").includes(sample.value));
+      assert(logs.some((line) => line.includes("[REDACTED]")));
+    }
+  }));
