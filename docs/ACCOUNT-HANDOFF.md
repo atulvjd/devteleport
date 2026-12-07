@@ -1,5 +1,8 @@
 # DevTeleport — complete development handoff
 
+**v0.2.4 release preparation — 7 December 2026.** Versioned root, lockfile and extension to 0.2.4. Final rebuilt Apple Silicon DMG passed **23 native stages and 132 tests**, zero failures/skips. Includes startup privacy fixes, encrypted shared storage/fsck and desktop UI refresh. Read [release validation](RELEASE-0.2.4.md) and [notes](RELEASE-NOTES-0.2.4.md). User authorized focused commits, push and DMG release in the same repository. Ad-hoc prerelease; no npm publication or signing/notarization claim. Earlier uncommitted/unpublished descriptions below are historical.
+
+
 **UI refresh — 7 December 2026.** Improved readability, navigation, action hierarchy and status styling; reorganized the snapshot store into connection/capture and restore/export areas. Final rebuilt preview passed **23 native stages and 132 tests**, zero failures/skips; light/dark layouts, packaged workflows and additional keyboard/contrast/reduced-motion checks passed. Read [validation](UI-REFRESH-2026-12-07.md). New preview: `dist/ui-refresh-2026-12-07/DevTeleport-UI-preview.dmg`. Source remains 0.2.3, unpublished/ad-hoc signed; prior store/privacy work and existing installations preserved. Docker started for tests and left running.
 
 

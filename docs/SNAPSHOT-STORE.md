@@ -1,8 +1,8 @@
-# Encrypted shared snapshot store (unreleased)
+# Encrypted shared snapshot store (v0.2.4)
 
 A store keeps one encrypted object per unique file, database dump or volume payload, shared by its checkpoints. Renaming or copying an unchanged file reuses the same object. Each checkpoint has its own encrypted inventory and Git metadata. A checkpoint restores without the original project or a separate base archive, provided all of its referenced store objects remain available.
 
-This is an unreleased source feature. Existing public installers and npm packages do not contain these commands.
+This feature is included in the v0.2.4 desktop build and source CLI. Previously published npm packages do not contain these commands.
 
 ## Desktop
 

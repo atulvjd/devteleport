@@ -1,6 +1,6 @@
 # DevTeleport 0.2.3 — Apple Silicon release candidate
 
-Unreleased source addition: [encrypted shared snapshot storage and integrity checking](docs/SNAPSHOT-STORE.md), available through the CLI and the desktop Snapshot library. Existing published downloads do not include it.
+Version 0.2.4 adds: [encrypted shared snapshot storage and integrity checking](docs/SNAPSHOT-STORE.md), available through the CLI and the desktop Snapshot library.
 
 **Your development environment. Anywhere. Exactly where you left off.**
 
