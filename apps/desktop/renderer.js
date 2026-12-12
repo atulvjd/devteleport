@@ -1838,8 +1838,56 @@ function renderReadiness(parent, result) {
   if (!result.readiness) return;
   const section = document.createElement("section"),
     heading = document.createElement("h3");
-  heading.textContent = "Restore readiness";
+  heading.textContent = "Ready to run checklist";
   section.append(heading);
+  const readiness = result.readiness;
+  const missingEnvironment = readiness.environment.reduce(
+    (count, env) => count + env.missing.length,
+    0,
+  );
+  const blocked = readiness.checks.filter(
+    (check) => check.state === "blocked",
+  ).length;
+  const warnings = readiness.checks.filter(
+    (check) => check.state === "warning",
+  ).length;
+  const summary = document.createElement("p");
+  summary.className = "readiness-overview";
+  summary.textContent = blocked
+    ? blocked + " restore blockers need attention."
+    : "Files can be restored. Project startup has separate requirements and approval.";
+  section.append(summary);
+  section.append(
+    row(
+      "Environment configuration",
+      missingEnvironment
+        ? missingEnvironment +
+            " expected values must be supplied before startup"
+        : "No missing expected variable names detected; verify configuration before startup",
+    ),
+  );
+  section.append(
+    row(
+      "Dependencies",
+      result.dependencies?.packages?.length
+        ? result.dependencies.packages.length +
+            " detected projects · review installation commands below"
+        : "No automatic installations detected; consult project setup instructions",
+    ),
+  );
+  section.append(
+    row(
+      "Startup",
+      "After restore, review detected commands under Run project. Nothing starts automatically.",
+    ),
+  );
+  if (warnings)
+    section.append(
+      row(
+        "Setup warnings",
+        warnings + " checks need review before running the project",
+      ),
+    );
   const checks = document.createElement("div");
   checks.className = "readiness-checks";
   section.append(checks);
@@ -2208,3 +2256,31 @@ $("exportStore").onclick = async () => {
     showError(error);
   }
 };
+
+for (const [button, field, store] of [
+  ["suggestRestoreTarget", "target", false],
+  ["suggestStoreTarget", "storeTarget", true],
+]) {
+  $(button).onclick = async () => {
+    try {
+      const parent = await window.teleport.choose("directory");
+      if (!parent) return;
+      const name = store
+        ? $("storeCheckpoint").selectedOptions[0]?.textContent.split(" · ")[0]
+        : $("snapshot")
+            .value.split(/[\\/]/)
+            .pop()
+            ?.replace(/\.dtp$/i, "");
+      const result = await window.teleport.suggestDestination({
+        parent,
+        name: name || "workspace",
+      });
+      $(field).value = result.target;
+      $(field).dispatchEvent(new Event("input", { bubbles: true }));
+      syncReviewActions();
+      syncStoreActions();
+    } catch (error) {
+      showError(error);
+    }
+  };
+}

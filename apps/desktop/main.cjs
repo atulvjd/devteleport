@@ -242,6 +242,20 @@ ipcMain.handle("choose", async (event, kind) => {
   });
   return result.canceled ? null : result.filePaths[0];
 });
+ipcMain.handle("suggest-destination", async (event, input) => {
+  sender(event);
+  if (
+    !input ||
+    typeof input.parent !== "string" ||
+    typeof input.name !== "string" ||
+    input.name.length > 4096
+  )
+    throw new Error("Choose a parent folder and project name");
+  const module = await import(
+    pathToFileURL(path.join(backendRoot, "packages/core/destinations.js")).href
+  );
+  return module.suggestDestination(input.parent, input.name);
+});
 ipcMain.handle("operation", async (event, input) => {
   sender(event);
   const { redactActivityText, activitySecrets } = await activityModule();

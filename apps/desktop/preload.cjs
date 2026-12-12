@@ -1,5 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("teleport", {
+  suggestDestination: (input) =>
+    ipcRenderer.invoke("suggest-destination", input),
   data: () => ipcRenderer.invoke("desktop-data"),
   libraryAction: (input) => ipcRenderer.invoke("library-action", input),
   savePath: (input) => ipcRenderer.invoke("save-path", input),
