@@ -1,6 +1,6 @@
 {
   "name": "devteleport",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "private": true,
   "type": "module",
   "engines": {
@@ -47,7 +47,8 @@
     "test:desktop:visual": "npm run build:backend && node scripts/desktop-visual.mjs",
     "verify:cli-package": "node scripts/verify-cli-package.mjs",
     "test:desktop:workspace": "npm run build:backend && node scripts/desktop-workspace-next.mjs",
-    "test:desktop:store": "npm run build:backend && node scripts/desktop-store.mjs"
+    "test:desktop:store": "npm run build:backend && node scripts/desktop-store.mjs",
+    "test:desktop:destinations": "npm run build:backend && node scripts/desktop-destinations.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

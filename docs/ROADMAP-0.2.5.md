@@ -1,6 +1,6 @@
 # v0.2.5 incremental work — 8 December 2026
 
-User requested all seven roadmap items, implemented incrementally. Current first increment is uncommitted source work; public v0.2.4 and installed app are unchanged.
+User requested all seven roadmap items, implemented incrementally. The first increment is prepared in v0.2.5; see RELEASE-0.2.5.md for final packaged verification. The installed app is unchanged.
 
 ## First increment implemented
 
@@ -17,4 +17,4 @@ User requested all seven roadmap items, implemented incrementally. Current first
 5. Portable reviewed setup recipe, revalidated on the destination.
 6. Expand the readiness summary into a post-install running-state checklist, using actual results rather than assuming installation success.
 
-Evidence: `dist/roadmap-0.2.5-first/`. Do not describe the remaining work as implemented. No release publication requested in this turn.
+Evidence: `dist/roadmap-0.2.5-first/`. Do not describe the remaining work as implemented. User subsequently authorized commits, push and v0.2.5 GitHub DMG publication on 12 December 2026.

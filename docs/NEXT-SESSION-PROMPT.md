@@ -1,3 +1,5 @@
+Latest release: read docs/RELEASE-0.2.5.md and STATUS first. Source version 0.2.5; final gate 24/24 stages and 133 tests passed. User authorized commit/push/GitHub prerelease. Verify remote publication/CI state. Remaining roadmap is in docs/ROADMAP-0.2.5.md. Earlier version statements are historical.
+
 Latest release preparation: read docs/RELEASE-0.2.4.md and latest STATUS first. Source is now 0.2.4; final local gate passed 23 stages/132 tests. User authorized commits, push and GitHub DMG prerelease. Check remote release and CI to confirm their actual status. Older version/uncommitted statements below are historical.
 
 Continue development of DevTeleport in /Users/atulenv/Desktop/Projects/devteleport.
