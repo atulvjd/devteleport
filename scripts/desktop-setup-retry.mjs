@@ -54,15 +54,32 @@ async function launch() {
     await page.locator("#welcomeDone").click();
 }
 async function finish(expected = "Completed") {
-  await page.waitForFunction(
-    () =>
-      document.getElementById("cancel").hidden &&
-      ["Completed", "Needs attention"].includes(
-        document.getElementById("status").textContent,
-      ),
-    undefined,
-    { timeout: 150000 },
-  );
+  try {
+    await page.waitForFunction(
+      () =>
+        document.getElementById("cancel").hidden &&
+        ["Completed", "Needs attention"].includes(
+          document.getElementById("status").textContent,
+        ),
+      undefined,
+      { timeout: 150000 },
+    );
+  } catch (error) {
+    console.error(
+      "Desktop operation timeout diagnostics",
+      await page.evaluate(() => ({
+        status: document.getElementById("status")?.textContent,
+        cancelHidden: document.getElementById("cancel")?.hidden,
+        consoleState: document.getElementById("consoleState")?.textContent,
+        phases: [...document.querySelectorAll("#consoleSteps li")].map(
+          (node) => node.textContent,
+        ),
+        documentState: document.readyState,
+      })),
+    );
+    throw error;
+  }
+
   assert.equal(
     await page.locator("#status").textContent(),
     expected,
