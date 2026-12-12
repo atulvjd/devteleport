@@ -115,7 +115,7 @@ try {
   await done();
   assert(
     (await page.locator("#restoreReadinessPanel").textContent()).includes(
-      "Restore readiness",
+      "Ready to run checklist",
     ),
   );
   assert(
