@@ -1,5 +1,7 @@
 # DevTeleport — complete development handoff
 
+**Roadmap first increment — 8 December 2026.** Source adds unused destination suggestions in both restore screens and a unified readiness summary. 133 tests and source desktop/layout checks passed. Read [incremental roadmap](ROADMAP-0.2.5.md) for evidence and remaining items. User requested all seven incrementally; cleanup, scheduling, component controls, chunking and setup recipes are not yet implemented. Public v0.2.4 and installed app preserved.
+
 **v0.2.4 published — 7 December 2026.** [GitHub prerelease](https://github.com/atulvjd/devteleport/releases/tag/v0.2.4) is public with only the final Apple Silicon DMG. Uploaded asset SHA-256 matches `1d768003b76960e13755346282a84985db2c7ed0840146b449fa92b1d08f47cf`. Six focused commits through `88d0f19` were pushed to main. Local validation: 23/23 stages, 132 tests. [Hosted CI](https://github.com/atulvjd/devteleport/actions/runs/47799457626) was in progress at publication; no hosted success is claimed yet. Ad-hoc signature only. npm unchanged.
 
 
