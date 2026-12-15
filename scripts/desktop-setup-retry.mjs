@@ -183,6 +183,18 @@ try {
   await page.locator("#source").fill(source);
   await page.locator('[data-action="inspect"]').click();
   await finish();
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].webContents.send("progress", {
+      action: "inspect",
+      phase: "Running",
+    }),
+  );
+  await page.waitForTimeout(100);
+  assert.equal(
+    await page.locator("#status").textContent(),
+    "Completed",
+    "late progress must not overwrite a completed operation",
+  );
   await page.locator('button[data-view="capture"]').click();
   await page.locator("#name").fill("retry-fixture");
   await page.locator("#output").fill(temp);

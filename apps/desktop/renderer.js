@@ -2,6 +2,7 @@ const $ = (id) => document.getElementById(id),
   reviews = new Map();
 let preferences = {},
   busy = false,
+  acceptingProgress = false,
   lastData = {},
   workspaceInfo = null,
   restoreDependencies = null;
@@ -1281,6 +1282,7 @@ function setBusy(value) {
 async function execute(input) {
   if (busy) throw new Error("An operation is already running.");
   setBusy(true);
+  acceptingProgress = true;
   beginConsole(input);
   activity(
     "working",
@@ -1338,6 +1340,7 @@ async function execute(input) {
       });
       result.archiveVerified = true;
     }
+    acceptingProgress = false;
     if (input.dryRun) reviews.set(input.action, key);
     else reviews.delete(input.action);
     const rendered = JSON.stringify(result, null, 2);
@@ -1445,6 +1448,7 @@ async function execute(input) {
     showError(error);
     throw error;
   } finally {
+    acceptingProgress = false;
     input.password = "";
     setBusy(false);
   }
@@ -1583,6 +1587,7 @@ $("receiveButton").onclick = () =>
     toolDirectories: $("toolDirectories").value,
   }).catch(() => {});
 window.teleport.onProgress((progress) => {
+  if (!busy || !acceptingProgress) return;
   if (progress.kind === "installation") {
     renderSetupRecovery(progress.report);
     return;
@@ -1831,8 +1836,8 @@ function renderInventory(parent, result) {
     parent.append(note);
   }
 }
-function renderReadiness(parent, result) {
-  parent = $("restoreReadinessPanel");
+function renderReadiness(parent, result, inline = false) {
+  if (!inline) parent = $("restoreReadinessPanel");
   parent.replaceChildren();
   parent.hidden = !result.readiness;
   if (!result.readiness) return;
@@ -2187,13 +2192,9 @@ async function storeAction(action, dryRun = false) {
         review.hidden = false;
         renderInventory(review, result);
         if (result.readiness) {
-          for (const check of result.readiness.checks)
-            review.append(
-              row(
-                check.name,
-                check.state + (check.fix ? " · " + check.fix : ""),
-              ),
-            );
+          const checklist = document.createElement("div");
+          review.append(checklist);
+          renderReadiness(checklist, result, true);
         }
         if (result.readiness?.ready !== false) storeReviews.set(action, key);
       } else {

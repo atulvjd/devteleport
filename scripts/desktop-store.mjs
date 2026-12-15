@@ -110,6 +110,11 @@ try {
   await fs.rm(source, { recursive: true });
   await page.locator("#reviewStoreRestore").click();
   await done();
+  assert(
+    (await page.locator("#storeRestoreReview").textContent()).includes(
+      "Ready to run checklist",
+    ),
+  );
   await assert.rejects(fs.stat(target), { code: "ENOENT" });
   await page.locator("#storeTarget").fill(path.join(temp, "changed"));
   assert(await page.locator("#restoreStore").isDisabled());
