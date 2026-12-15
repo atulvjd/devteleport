@@ -27,3 +27,19 @@ test("destination suggestions skip existing files and dangling links without cre
     await fs.rm(parent, { recursive: true, force: true });
   }
 });
+
+test("Unicode destination names respect filesystem byte limits", async () => {
+  const parent = await fs.mkdtemp(
+    path.join(os.tmpdir(), "dtp-unicode-target-"),
+  );
+  try {
+    const result = await suggestDestination(parent, "日本語😀".repeat(100));
+    assert(Buffer.byteLength(path.basename(result.target), "utf8") <= 255);
+    assert(!result.target.includes("�"));
+    await fs.mkdir(result.target);
+    const next = await suggestDestination(parent, "日本語😀".repeat(100));
+    assert.notEqual(next.target, result.target);
+  } finally {
+    await fs.rm(parent, { recursive: true, force: true });
+  }
+});

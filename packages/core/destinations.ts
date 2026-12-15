@@ -9,13 +9,17 @@ export async function suggestDestination(parent: string, project: string) {
   if (!stat.isDirectory() || stat.isSymbolicLink())
     throw new Error("Choose a real parent directory");
   const root = await fs.realpath(parent);
-  const name =
+  const requestedName =
     project
       .normalize("NFC")
       .replace(/[^\p{L}\p{N}._ -]/gu, "-")
       .replace(/^\.+/, "")
-      .trim()
-      .slice(0, 100) || "workspace";
+      .trim() || "workspace";
+  let name = "";
+  for (const character of requestedName) {
+    if (Buffer.byteLength(name + character, "utf8") > 180) break;
+    name += character;
+  }
   for (let index = 1; index <= 10000; index++) {
     const target = path.join(
       root,
