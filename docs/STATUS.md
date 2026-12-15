@@ -1,5 +1,8 @@
 # DevTeleport development status — 2026-12-07
 
+**v0.2.6 release preparation — 15 December 2026.** Versioned reliability release passed **24 native stages/134 tests**, zero failures/skips. User authorized focused commits, push and GitHub DMG release. Read [validation](RELEASE-0.2.6.md) and [notes](RELEASE-NOTES-0.2.6.md). Late-progress race, store readiness and UTF-8 destination fixes included; larger roadmap incomplete. Earlier uncommitted/unpublished descriptions below are historical. Ad-hoc prerelease, no npm publication.
+
+
 **Reliability improvements — 15 December 2026.** Fixed late-progress completion status race identified by hosted diagnostics, unified store restore readiness, and UTF-8-safe destination names. Final rebuilt preview passed **24 native stages/134 tests**, zero failures/skips. Read [validation](RELIABILITY-2026-12-15.md). Separate preview/evidence: `dist/reliability-2026-12-15/`. Changes uncommitted/unpublished; prior release candidate and installed app preserved. No fresh hosted pass claimed; larger roadmap still incomplete.
 
 
