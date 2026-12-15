@@ -1,5 +1,8 @@
 # DevTeleport — complete development handoff
 
+**Reliability improvements — 15 December 2026.** Fixed late-progress completion status race identified by hosted diagnostics, unified store restore readiness, and UTF-8-safe destination names. Final rebuilt preview passed **24 native stages/134 tests**, zero failures/skips. Read [validation](RELIABILITY-2026-12-15.md). Separate preview/evidence: `dist/reliability-2026-12-15/`. Changes uncommitted/unpublished; prior release candidate and installed app preserved. No fresh hosted pass claimed; larger roadmap still incomplete.
+
+
 **v0.2.5 publication blocked — 12 December 2026.** Implementation and release commits are pushed through `0e122eb`. GitHub draft release ID 479201425 exists, but no DMG asset was registered: gh and explicit-length curl HTTP/1.1/HTTP/2 uploads timed out, with measured throughput about 27–34 KB/s. Do not claim v0.2.5 is public. Verified local DMG remains `dist/releases/v0.2.5/DevTeleport-v0.2.5-apple-silicon-unsigned.dmg`, SHA256 `4a3f7770c89dbd43a086f6d94aca6ed8d270615bd7cc4c8c01b62b72b2b4fa09`. Local gate passed 24/24 stages and 133 tests. Hosted [run](https://github.com/atulvjd/devteleport/actions/runs/48938301601) failed in desktop-setup-retry.mjs:168 after its 150-second finish wait; this remote failure remains unresolved and must not be represented as a pass. Retry upload only after inspecting the existing draft; verify asset digest before publishing.
 
 
