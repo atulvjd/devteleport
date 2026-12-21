@@ -1,5 +1,8 @@
 # DevTeleport — complete development handoff
 
+**v0.2.6 publication confirmed.** [GitHub prerelease](https://github.com/atulvjd/devteleport/releases/tag/v0.2.6) is public with the single final DMG. GitHub reports uploaded size 121,428,382 bytes and SHA-256 `2cadb4a76ea1adfe8d221f5d784ce3d1bc5aac7ec39720da6f8d045a112b786e`, matching the locally verified artifact. Hosted applications, integrations, Intel Mac core and Linux core passed; Apple Silicon core was cancelled, and the incomplete job was rerun. Do not claim all hosted jobs passed until that rerun completes. Local final gate remains 24 stages/134 tests PASS. Old v0.2.5 draft preserved; npm unchanged.
+
+
 **v0.2.6 release preparation — 15 December 2026.** Versioned reliability release passed **24 native stages/134 tests**, zero failures/skips. User authorized focused commits, push and GitHub DMG release. Read [validation](RELEASE-0.2.6.md) and [notes](RELEASE-NOTES-0.2.6.md). Late-progress race, store readiness and UTF-8 destination fixes included; larger roadmap incomplete. Earlier uncommitted/unpublished descriptions below are historical. Ad-hoc prerelease, no npm publication.
 
 
