@@ -569,6 +569,11 @@ ipcMain.handle("operation", async (event, input) => {
     delete env.NODE_OPTIONS;
     // Another IPC operation may have started during setup's filesystem checks.
     if (running) throw new Error("An operation is already running.");
+    if (process.platform === "win32") {
+      // Electron forwards environment keys case-sensitively, Windows does not.
+      for (const key of Object.keys(env))
+        if (key !== "PATH" && key.toUpperCase() === "PATH") delete env[key];
+    }
     const child = utilityProcess.fork(cli, args, {
       env,
       stdio: "pipe",
@@ -719,7 +724,14 @@ ipcMain.handle("operation", async (event, input) => {
       cancelled = true;
       for (const pid of toolGroups)
         try {
-          process.kill(-pid, "SIGTERM");
+          if (process.platform === "win32") {
+            require("node:child_process").execFile(
+              path.join(process.env.SystemRoot, "System32", "taskkill.exe"),
+              ["/PID", String(pid), "/T", "/F"],
+              { windowsHide: true, timeout: 5000 },
+              () => {},
+            );
+          } else process.kill(-pid, "SIGTERM");
         } catch {}
       child.kill();
     };

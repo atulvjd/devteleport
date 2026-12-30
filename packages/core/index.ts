@@ -346,6 +346,10 @@ export async function inspect(directory = ".") {
     },
   };
 }
+// Windows reports synthetic group/other bits. Never grant those on POSIX restore.
+function archiveMode(mode: number) {
+  return mode & (process.platform === "win32" ? 0o700 : 0o777);
+}
 export async function enumerate(
   root: string,
   c: WorkspaceConfig,
@@ -416,10 +420,11 @@ export async function enumerate(
       const abs = path.join(root, p),
         st = await fs.lstat(abs);
       if (st.isDirectory()) {
-        files.push({ path: p, type: "directory", mode: st.mode & 0o777 });
+        files.push({ path: p, type: "directory", mode: archiveMode(st.mode) });
         await walk(p);
       } else if (st.isSymbolicLink()) {
-        const target = await fs.readlink(abs);
+        const link = await fs.readlink(abs);
+        const target = process.platform === "win32" ? link.split(path.sep).join("/") : link;
         if (
           path.isAbsolute(target) ||
           target.includes("\\") ||
@@ -429,13 +434,13 @@ export async function enumerate(
         const resolved = path.resolve(path.dirname(abs), target);
         if (!resolved.startsWith(root + path.sep))
           throw new Error(`Symlink escapes workspace: ${p}`);
-        files.push({ path: p, type: "symlink", target, mode: st.mode & 0o777 });
+        files.push({ path: p, type: "symlink", target, mode: archiveMode(st.mode) });
       } else if (st.isFile()) {
         if (metadataOnly) {
           files.push({
             path: p,
             type: "file",
-            mode: st.mode & 0o777,
+            mode: archiveMode(st.mode),
             size: st.size,
             data: "",
             checksum: "",
@@ -469,7 +474,7 @@ export async function enumerate(
         files.push({
           path: p,
           type: "file",
-          mode: st.mode & 0o777,
+          mode: archiveMode(st.mode),
           size: data.length,
           checksum: sha(data),
           data: data.toString("base64"),
@@ -1451,7 +1456,7 @@ export async function verify(
         problems.push(`${f.path}: type mismatch`);
       if (
         f.type === "symlink" &&
-        (!st.isSymbolicLink() || (await fs.readlink(p)) !== f.target)
+        (!st.isSymbolicLink() || (await fs.readlink(p)).split(path.sep).join("/") !== f.target)
       )
         problems.push(`${f.path}: link mismatch`);
       // Windows chmod exposes only the file read-only attribute, not POSIX bits.

@@ -54,6 +54,7 @@ function assertNative(file: string, env: NodeJS.ProcessEnv | undefined) {
 }
 import {
   spawn,
+  spawnSync,
   type ChildProcess,
   type ExecFileOptions,
 } from "node:child_process";
@@ -92,7 +93,17 @@ function kill(child: ChildProcess, signal: NodeJS.Signals) {
   if (!child.pid) return;
   try {
     if (process.platform !== "win32") process.kill(-child.pid, signal);
-    else child.kill(signal);
+    else if (child.exitCode === null && child.signalCode === null) {
+      // Windows has no negative-PID process groups. Stop the supervised tree.
+      const system = process.env.SystemRoot;
+      if (system)
+        spawnSync(
+          path.join(system, "System32", "taskkill.exe"),
+          ["/PID", String(child.pid), "/T", "/F"],
+          { windowsHide: true, timeout: 5000, stdio: "ignore" },
+        );
+      child.kill(signal);
+    }
   } catch {}
 }
 export function spawnBuffered(

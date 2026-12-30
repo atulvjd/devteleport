@@ -275,7 +275,11 @@ export async function serviceCheck(
             PATH: process.env.PATH,
             HOME: process.env.HOME,
             DOCKER_HOST:
-              "unix://" + path.join(os.homedir(), ".docker/run/docker.sock"),
+              process.platform === "win32"
+                ? "npipe:////./pipe/docker_engine"
+                : process.platform === "linux"
+                  ? "unix:///var/run/docker.sock"
+                  : "unix://" + path.join(os.homedir(), ".docker/run/docker.sock"),
           },
         },
       );

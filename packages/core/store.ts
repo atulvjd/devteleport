@@ -930,6 +930,8 @@ async function deletionPlan(store: Store, id: string, locked: boolean) {
       if (stat.nlink === 1) estimatedReclaimableBytes += stat.size;
     } else shared.push(object);
   }
+  if (process.platform === "win32")
+    warnings.push("Preview only on Windows. Checkpoint deletion requires directory sync support.");
   const pending = work.filter((n) => n !== journal);
   if (!locked)
     pending.push(
