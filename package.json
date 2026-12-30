@@ -1,6 +1,6 @@
 {
   "name": "devteleport",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "private": true,
   "type": "module",
   "engines": {
@@ -59,6 +59,7 @@
     "prettier": "^3.9.10",
     "typescript": "^7.0.2"
   },
+  "homepage": "https://github.com/atulvjd/devteleport",
   "description": "Local-first encrypted development workspace reconstruction",
   "license": "MIT"
 }

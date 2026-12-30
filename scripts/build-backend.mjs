@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -74,4 +75,4 @@ export async function buildBackend(root = path.resolve("dist/backend")) {
     ),
   );
 }
-if (process.argv[1] === new URL(import.meta.url).pathname) await buildBackend();
+if (process.argv[1] === fileURLToPath(import.meta.url)) await buildBackend();

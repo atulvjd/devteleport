@@ -25,7 +25,7 @@ const titles = {
   ],
   capture: [
     "Capture your workspace",
-    "One encrypted checkpoint. Ready for another Mac.",
+    "One encrypted checkpoint. Ready for another computer.",
   ],
   restore: [
     "Restore your workspace",
@@ -33,11 +33,11 @@ const titles = {
   ],
   library: [
     "Snapshot library",
-    "Your encrypted checkpoints, kept on your Mac.",
+    "Your encrypted checkpoints, kept on your computer.",
   ],
   transfer: [
-    "Mac-to-Mac transfer",
-    "Move an encrypted snapshot directly to another Mac.",
+    "Direct transfer",
+    "Move an encrypted snapshot directly to another computer.",
   ],
   settings: [
     "Settings",
@@ -582,7 +582,7 @@ function syncComponents() {
         : `${count} configured · include only if needed`;
   }
   $("workspaceContext").textContent = current
-    ? "Inspected · " + (current.project?.name || current.root.split("/").pop())
+    ? "Inspected · " + (current.project?.name || current.root.split(/[\\/]/).pop())
     : "Choose a project, then inspect it";
 }
 function renderInspector(report) {
@@ -1120,27 +1120,29 @@ async function refreshData() {
   editor.replaceChildren();
   const automatic = document.createElement("option");
   automatic.value = "";
-  automatic.textContent = "Automatic discovery / reveal in Finder";
+  automatic.textContent = "Automatic discovery / reveal in file manager";
   editor.append(automatic);
   for (const file of lastData.editors ?? []) {
     const option = document.createElement("option");
     option.value = file;
-    option.textContent = file.split("/").pop();
+    option.textContent = file.split(/[\\/]/).pop();
     editor.append(option);
   }
   editor.value = preferences.editor || "";
   $("storage").textContent = size(lastData.storage.available);
   $("architecture").textContent =
-    lastData.architecture === "arm64"
+    lastData.platform === "darwin" && lastData.architecture === "arm64"
       ? "Native Apple Silicon"
       : "Runtime: " + lastData.architecture;
+  const platform = { darwin: "macOS", win32: "Windows", linux: "Linux" }[lastData.platform] || lastData.platform;
+  $("shortcutKey").textContent = lastData.platform === "darwin" ? "⌘" : "Ctrl+";
   $("sideArchitecture").textContent =
-    "macOS · " + lastData.architecture + " · " + lastData.version;
+    platform + " · " + lastData.architecture + " · " + lastData.version;
   $("versionInfo").textContent =
     `Version ${lastData.version} · Electron ${lastData.electron} · ${lastData.architecture}`;
   $("updateStatus").textContent = lastData.updates.reason;
   $("lastCapture").textContent = lastData.lastCapture
-    ? lastData.lastCapture.file.split("/").pop()
+    ? lastData.lastCapture.file.split(/[\\/]/).pop()
     : "No captures yet";
   $("lastCaptureDetail").textContent = lastData.lastCapture
     ? `${lastData.lastCapture.fileCount} ${lastData.lastCapture.fileCount === 1 ? "entry" : "entries"} · ${new Date(lastData.lastCapture.completedAt).toLocaleString()}`
@@ -1190,7 +1192,7 @@ async function refreshData() {
     );
   for (const snapshot of lastData.snapshots.slice(0, 5)) {
     const item = row(
-      lastData.labels?.[snapshot.file] || snapshot.file.split("/").pop(),
+      lastData.labels?.[snapshot.file] || snapshot.file.split(/[\\/]/).pop(),
       snapshot.file,
     );
     const button = document.createElement("button");
@@ -1498,7 +1500,7 @@ async function renderLibrary(items) {
   const data = await window.teleport.data();
   for (const item of items) {
     const element = row(
-      data.labels?.[item.file] || item.file.split("/").pop(),
+      data.labels?.[item.file] || item.file.split(/[\\/]/).pop(),
       `${size(item.bytes)} · ${item.status} · ${new Date(item.modifiedAt).toLocaleString()}`,
     );
     for (const [label, action] of [
@@ -1545,7 +1547,7 @@ $("saveSettings").onclick = () =>
       activity(
         "success",
         "Preferences saved.",
-        "Your appearance and nonsecret settings are saved on this Mac.",
+        "Your appearance and nonsecret settings are saved on this computer.",
         "Completed",
       );
       $("result").textContent = "Nonsecret preferences saved.";

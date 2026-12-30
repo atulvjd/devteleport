@@ -115,7 +115,7 @@
       <nav aria-label="Main navigation">
         <button data-view="dashboard" class="selected" aria-current="page">
           <svg class="icon" aria-hidden="true"><use href="#i-grid" /></svg
-          ><span>Overview</span><span class="nav-shortcut">⌘1</span></button
+          ><span>Overview</span><span class="nav-shortcut"><span id="shortcutKey">⌘</span>1</span></button
         ><button data-view="workspace">
           <svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg
           ><span>Workspace</span></button
@@ -133,7 +133,7 @@
           ><span>Snapshot library</span></button
         ><button data-view="transfer">
           <svg class="icon" aria-hidden="true"><use href="#i-transfer" /></svg
-          ><span>Mac-to-Mac transfer</span>
+          ><span>Direct transfer</span>
         </button>
         <div class="nav-divider"></div>
         <div class="sidebar-section-label">PREFERENCES</div>
@@ -199,7 +199,7 @@
               ><svg class="icon" aria-hidden="true"><use href="#i-lock" /></svg>
               ENCRYPTED BY DEFAULT</span
             >
-            <h2>Your workspace.<br />Ready for its next Mac.</h2>
+            <h2>Your workspace.<br />Ready for its next computer.</h2>
             <p>
               Take your files, Git changes and configured development data with
               you. Resume with a verified copy.
@@ -243,7 +243,7 @@
               ><span>Available storage</span>
             </div>
             <strong id="storage">Checking…</strong
-            ><small>Space available on this Mac</small>
+            ><small>Space available on this computer</small>
           </article>
           <article>
             <div class="stat-heading">
@@ -271,7 +271,7 @@
           <article class="card">
             <div class="section-heading">
               <h2>Recent workspaces</h2>
-              <span class="subtle-tag">ON THIS MAC</span>
+              <span class="subtle-tag">ON THIS DEVICE</span>
             </div>
             <div id="recentWorkspaces" class="empty">
               Inspect a project and it will appear here.
@@ -434,7 +434,7 @@ Choose a project above, then select Inspect.</pre>
               </svg>
             </div>
             <p class="card-intro">
-              Encrypted on this Mac, before your snapshot leaves it.
+              Encrypted on this computer, before your snapshot leaves it.
             </p>
             <label
               >Encryption passphrase
@@ -588,7 +588,7 @@ Choose a project above, then select Inspect.</pre>
             ><label
               >New destination path<input
                 id="target"
-                placeholder="/Users/you/Projects/restored-project"
+                placeholder="Choose a new folder path"
                 aria-describedby="targetHelp"
             /></label>
             <button id="suggestRestoreTarget" class="quiet">
@@ -920,7 +920,7 @@ Choose a project above, then select Inspect.</pre>
       </section>
       <section data-pane="transfer" hidden>
         <div class="callout">
-          Local-network transfer · experimental until physical two-Mac
+          Local-network transfer · experimental until physical two-device
           validation.<br /><small
             >TLS 1.3, explicit receiving approval, certificate-based pairing and
             SHA-256 verification. No cloud relay or remote command execution.
@@ -930,7 +930,7 @@ Choose a project above, then select Inspect.</pre>
         </div>
         <div class="two">
           <article class="card">
-            <h2>Receive on this Mac</h2>
+            <h2>Receive on this computer</h2>
             <label
               >New snapshot destination
               <div class="row">
@@ -949,8 +949,8 @@ Choose a project above, then select Inspect.</pre>
               </div></label
             >
             <p class="hint">
-              For another Mac, bind to this Mac’s LAN IP or 0.0.0.0 and enter a
-              reachable advertised address. Default 127.0.0.1 is for same-Mac
+              For another computer, bind to this computer’s LAN IP or 0.0.0.0 and enter a
+              reachable advertised address. Default 127.0.0.1 is for same-device
               tests only. Resume requires a new pairing descriptor.
             </p>
             <label
@@ -959,9 +959,9 @@ Choose a project above, then select Inspect.</pre>
                 value="127.0.0.1"
                 aria-label="Receiver bind address" /></label
             ><label
-              >Address the other Mac will use<input
+              >Address the other computer will use<input
                 id="advertise"
-                placeholder="For LAN, enter this Mac’s local IP or .local hostname" /></label
+                placeholder="For LAN, enter this computer’s local IP or .local hostname" /></label
             ><label class="check"
               ><input id="approveReceive" type="checkbox" />Approve receiving an
               encrypted file into this new destination</label
@@ -973,7 +973,7 @@ Choose a project above, then select Inspect.</pre>
             </button>
           </article>
           <article class="card">
-            <h2>Send from this Mac</h2>
+            <h2>Send from this computer</h2>
             <label
               >Snapshot
               <div class="row">
@@ -1012,7 +1012,7 @@ Choose a project above, then select Inspect.</pre>
             <h2>Appearance & preferences.</h2>
             <label
               >Appearance<select id="theme">
-                <option value="system">Follow macOS</option>
+                <option value="system">Follow system</option>
                 <option value="dark">Dark</option>
                 <option value="light">Light</option>
               </select></label
@@ -1107,7 +1107,7 @@ Choose a project above, then select Inspect.</pre>
           <p>
             Installers are development builds unless signing/notarization is
             independently verified. No independent security audit or physical
-            two-Mac certification is implied.
+            two-device certification is implied.
           </p>
           <details>
             <summary>MIT license</summary>
@@ -1208,7 +1208,7 @@ Choose a workspace or an encrypted snapshot to begin.</pre>
       <div class="welcome-mark">
         <svg class="icon" aria-hidden="true"><use href="#i-capture" /></svg>
       </div>
-      <h2>Your next Mac. Your same workspace.</h2>
+      <h2>Your next computer. Your same workspace.</h2>
       <div class="welcome-step">
         <b>1</b>
         <div>

@@ -19,7 +19,7 @@ const packageResult = spawnSync(
     "node_modules/electron-builder/out/cli/cli.js",
     "--config",
     "apps/desktop/builder.json",
-    ...(env.DEVTELEPORT_SIGNED_BUILD !== "1"
+    ...(process.platform === "darwin" && env.DEVTELEPORT_SIGNED_BUILD !== "1"
       ? [
           "--config.mac.identity=-",
           "--config.mac.entitlements=apps/desktop/entitlements.mac.plist",
