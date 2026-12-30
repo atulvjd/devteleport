@@ -101,6 +101,32 @@ export function spawnBuffered(
   options: ToolOptions,
   callback: (error: Error | null, stdout: Buffer, stderr: Buffer) => void,
 ) {
+  if (process.platform === "win32") {
+    // Resolve against the reviewed PATH, never a project-local executable.
+    const dirs = (
+      options.env?.PATH ??
+      options.env?.Path ??
+      process.env.PATH ??
+      ""
+    )
+      .split(path.delimiter)
+      .filter((dir) => /^[a-z]:[\\/]/i.test(dir));
+    const locate = (name: string) => {
+      const candidate = dirs
+        .map((dir) => path.join(dir, name + ".exe"))
+        .find((p) => sync.statSync(p, { throwIfNoEntry: false })?.isFile());
+      if (!candidate) throw new Error("Missing Windows tool: " + name);
+      return candidate;
+    };
+    if (!path.isAbsolute(file)) {
+      if (!/^[\w.-]+$/.test(file)) throw new Error("Invalid Windows tool name");
+      file = locate(file);
+    }
+    if (/\.(c?js|mjs)$/i.test(file)) {
+      args = [file, ...args];
+      file = locate("node");
+    }
+  }
   assertNative(file, options.env);
   const child = trackChild(
     spawn(file, args, {

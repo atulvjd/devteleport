@@ -41,6 +41,14 @@ export async function searchDirectories(configured: string[] = []) {
     ))
       directories.push(path.join(base, name, "bin"));
   } catch {}
+  if (process.platform === "win32")
+    return [
+      ...new Set(
+        directories.filter(
+          (p) => path.isAbsolute(p) && !!path.parse(p).root.match(/^[a-z]:/i),
+        ),
+      ),
+    ];
   const brew = await findExecutable("brew", directories);
   if (brew) {
     try {
@@ -61,8 +69,24 @@ export async function searchDirectories(configured: string[] = []) {
 }
 export async function findExecutable(name: string, directories: string[]) {
   for (const directory of directories) {
-    const file = path.join(directory, name);
+    if (!path.isAbsolute(directory)) continue;
+    const file = path.join(
+      directory,
+      process.platform === "win32" ? name + ".exe" : name,
+    );
     if (await executable(file)) return fs.realpath(file);
+    // Use Node entry points directly. Never pass project arguments to cmd.exe.
+    if (process.platform === "win32") {
+      const script = new Map([
+        ["npm", "npm/bin/npm-cli.js"],
+        ["pnpm", "pnpm/bin/pnpm.cjs"],
+        ["yarn", "yarn/bin/yarn.js"],
+      ]).get(name);
+      if (script) {
+        const cli = path.join(directory, "node_modules", script);
+        if (await executable(cli)) return fs.realpath(cli);
+      }
+    }
   }
   return null;
 }
@@ -96,7 +120,7 @@ export async function diagnostics(configured: string[] = []) {
       architecture = "unknown";
     try {
       version = (
-        await exec(file, ["--version"], {
+        await execText(file, ["--version"], {
           timeout: 5000,
           maxBuffer: 65536,
           env: { ...process.env, PATH: directories.join(path.delimiter) },
@@ -106,21 +130,23 @@ export async function diagnostics(configured: string[] = []) {
         .split("\n")[0];
     } catch {}
     try {
-      const kind = (
-        await exec("/usr/bin/file", ["-b", "-L", file], {
-          timeout: 5000,
-          maxBuffer: 65536,
-        })
-      ).stdout;
-      architecture = kind.includes("arm64")
-        ? kind.includes("x86_64")
-          ? "universal"
-          : "arm64"
-        : kind.includes("x86_64")
-          ? "x64"
-          : /script|text/i.test(kind)
-            ? "script"
-            : "unknown";
+      if (process.platform !== "win32") {
+        const kind = (
+          await exec("/usr/bin/file", ["-b", "-L", file], {
+            timeout: 5000,
+            maxBuffer: 65536,
+          })
+        ).stdout;
+        architecture = kind.includes("arm64")
+          ? kind.includes("x86_64")
+            ? "universal"
+            : "arm64"
+          : kind.includes("x86_64")
+            ? "x64"
+            : /script|text/i.test(kind)
+              ? "script"
+              : "unknown";
+      }
     } catch {}
     tools.push({
       name,
@@ -134,6 +160,8 @@ export async function diagnostics(configured: string[] = []) {
           ? "incompatible"
           : "available",
       recommendation:
+        process.platform === "darwin" &&
+        process.arch === "arm64" &&
         architecture === "x64"
           ? "Install a native ARM64 build before using this tool on Apple Silicon."
           : null,
@@ -166,8 +194,25 @@ export async function diagnostics(configured: string[] = []) {
     tools,
     editors,
     networkTransfer:
-      "TLS pairing; manual address; experimental until physical two-Mac validation",
+      "TLS pairing; manual address; experimental until physical two-device validation",
   };
 }
 
-export async function editorPaths(){const editors:string[]=[];if(process.platform==='darwin')for(const base of ['/Applications',path.join(os.homedir(),'Applications')])for(const name of ['Visual Studio Code.app','Visual Studio Code - Insiders.app']){const file=path.join(base,name);try{if((await fs.stat(file)).isDirectory())editors.push(file);}catch{}}return editors;}
+export async function editorPaths() {
+  const editors: string[] = [];
+  if (process.platform === "darwin")
+    for (const base of [
+      "/Applications",
+      path.join(os.homedir(), "Applications"),
+    ])
+      for (const name of [
+        "Visual Studio Code.app",
+        "Visual Studio Code - Insiders.app",
+      ]) {
+        const file = path.join(base, name);
+        try {
+          if ((await fs.stat(file)).isDirectory()) editors.push(file);
+        } catch {}
+      }
+  return editors;
+}

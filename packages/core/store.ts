@@ -970,7 +970,7 @@ async function deletionPlan(store: Store, id: string, locked: boolean) {
     actualReclaimedBytes: 0,
     warnings,
     activeOrInterruptedOperations: pending.length,
-    executionSupported: !pending.length,
+    executionSupported: process.platform !== "win32" && !pending.length,
     note: "Preview only. Shared objects and unrelated orphan objects will remain. Deletion is permanent.",
     durationMs: Math.round(performance.now() - started),
   };
@@ -994,6 +994,7 @@ export async function deleteCheckpoint(
   approved: boolean,
   progress?: (phase: string) => void,
 ) {
+  if (process.platform === "win32") throw new Error("Checkpoint deletion requires directory sync support. Keep the checkpoint on Windows.");
   validateId(id);
   if (approved !== true || !planId)
     throw new Error("Preview first and explicitly approve cleanup.");
@@ -1089,6 +1090,7 @@ export async function recoverLease(
   name: string,
   approved: boolean,
 ) {
+  if (process.platform === "win32") throw new Error("Lease recovery requires directory sync support.");
   if (!approved || !/^\.lease-(shared|exclusive)-[a-f0-9-]{36}$/.test(name))
     throw new Error("Approve an exact lease reported by fsck.");
   return withStore(

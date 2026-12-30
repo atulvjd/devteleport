@@ -173,7 +173,9 @@ export async function runProject(
     else timer = setTimeout(poll, 500);
   }
   try {
-    await execText(selected.command[0], selected.command.slice(1), {
+    const manager = plan.tools.find((tool) => tool.name === selected.command[0])?.file;
+    if (!manager) throw new Error("Install the reviewed package manager before starting.");
+    await execText(manager, selected.command.slice(1), {
       cwd,
       env,
       streamOnly: true,

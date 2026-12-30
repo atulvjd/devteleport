@@ -89,6 +89,9 @@ export function safePath(p: string) {
     p.includes("\\") ||
     p.includes("\0") ||
     p.includes(":") ||
+    (process.platform === "win32" && p.split("/").some((part) =>
+      /[<>\"|?*]/.test(part) || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/i.test(part)
+    )) ||
     /[\x00-\x1f\x7f]/.test(p) ||
     p.split("/").some((x) => /[. ]$/.test(x)) ||
     p.startsWith("/") ||
@@ -250,9 +253,8 @@ async function gitIndexEntries(root: string) {
 }
 export async function inspect(directory = ".") {
   const requested = await fs.realpath(directory);
-  const root =
-    (await optional("git", ["rev-parse", "--show-toplevel"], requested)) ||
-    requested;
+  const gitRoot = await optional("git", ["rev-parse", "--show-toplevel"], requested);
+  const root = gitRoot ? path.normalize(gitRoot) : requested;
   if (
     await optional(
       "git",
@@ -1423,6 +1425,7 @@ export async function verify(
     try {
       let parent = path.dirname(p);
       while (parent !== root) {
+        if (parent === path.dirname(parent)) throw new Error("Invalid verification root");
         if (!(await fs.lstat(parent)).isDirectory())
           throw new Error("Unsafe verification parent");
         parent = path.dirname(parent);
@@ -1451,7 +1454,9 @@ export async function verify(
         (!st.isSymbolicLink() || (await fs.readlink(p)) !== f.target)
       )
         problems.push(`${f.path}: link mismatch`);
-      if (f.type !== "symlink" && (st.mode & 0o777) !== f.mode)
+      // Windows chmod exposes only the file read-only attribute, not POSIX bits.
+      const mask = process.platform === "win32" ? (f.type === "file" ? 0o200 : 0) : 0o777;
+      if (f.type !== "symlink" && (st.mode & mask) !== (f.mode & mask))
         problems.push(`${f.path}: permissions differ`);
     } catch {
       problems.push(`${f.path}: missing or unreadable`);
