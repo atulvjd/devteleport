@@ -1,3 +1,9 @@
+## 0.2.8 prerelease · 30 December 2026
+
+[Release notes and DMG checksum](RELEASE-NOTES-0.2.8.md) · [GitHub release](https://github.com/atulvjd/devteleport/releases/tag/v0.2.8)
+
+Setup and environment review now skip the root restore metadata directory before counting workspace entries. The packaged backend passed the 50,000-file restore and rejected an additional user file during both reviews. Local core tests passed 151/151. The Apple Silicon DMG is ad-hoc signed and unnotarized. Earlier results below describe previous versions.
+
 ## 0.2.7 prerelease · 30 December 2026
 
 [Engineering report](RELEASE-0.2.7.md) and [recovery guidance](SNAPSHOT-STORE.md#interrupted-cleanup). Final npm test passed 150/150. Native verification passed 24/24 on the M4 with digest-checked local ARM64 Docker images. Live Docker and PostgreSQL 15-to-16 tests passed. Fresh registry pulls stalled. Remote CI, physical two-Mac testing and Apple distribution trust remain open. See the [GitHub prerelease](https://github.com/atulvjd/devteleport/releases/tag/v0.2.7) for the installer. Earlier release notes below are historical. · [Stress results](EXTREME-0.2.7.md)

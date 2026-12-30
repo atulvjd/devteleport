@@ -1,10 +1,8 @@
-# DevTeleport 0.2.7 · Apple Silicon prerelease
+# DevTeleport 0.2.8 · Apple Silicon prerelease
 
-[Release notes](docs/RELEASE-NOTES-0.2.7.md) · [Engineering report](docs/RELEASE-0.2.7.md) · [Checkpoint cleanup](docs/SNAPSHOT-STORE.md#checkpoint-cleanup) · [Startup verification](docs/WORKSPACE-READINESS.md#after-restoring) · [Stress results](docs/EXTREME-0.2.7.md)
+[Release notes](docs/RELEASE-NOTES-0.2.8.md) · [Download for Apple Silicon](https://github.com/atulvjd/devteleport/releases/tag/v0.2.8) · [Checkpoint cleanup](docs/SNAPSHOT-STORE.md#checkpoint-cleanup) · [Startup verification](docs/WORKSPACE-READINESS.md#after-restoring)
 
-The local build passed 150 core tests. All 24 native stages passed with digest-checked local Docker images. Published packages can differ from this working tree.
-
-Version 0.2.4 adds: [encrypted shared snapshot storage and integrity checking](docs/SNAPSHOT-STORE.md), available through the CLI and the desktop Snapshot library.
+Version 0.2.8 fixes setup and environment review after restoring a workspace at the 50,000-entry limit. Existing snapshots remain compatible. Published packages can differ from this working tree.
 
 **Your development environment. Anywhere. Exactly where you left off.**
 
