@@ -386,3 +386,37 @@ test("startup filters environment values with inline comments and quote characte
       assert(logs.some((line) => line.includes("[REDACTED]")));
     }
   }));
+
+test("restore metadata leaves all 50,000 workspace entries available to both scanners", async (t) =>
+  fixture(async (_, source) => {
+    const root = await fs.realpath(source);
+    await fs.mkdir(path.join(root, ".devteleport"));
+    const [metadata] = await fs.readdir(root, { withFileTypes: true });
+    // Supply the full listing without creating 50,000 files on every CI run.
+    const files = Array.from({ length: 50_000 }, (_, i) => ({
+      name: i + ".txt",
+      isFile: () => true,
+      isDirectory: () => false,
+      isSymbolicLink: () => false,
+    }));
+    const listing = [metadata, ...files];
+    const readdir = fs.readdir;
+    const mock = t.mock.method(fs, "readdir", async (dir, options) =>
+      dir === root && options?.withFileTypes ? listing : readdir(dir, options),
+    );
+    try {
+      await runProject(root, { dryRun: true });
+      await scanEnvironment(root);
+      listing.push({ ...files[0], name: "extra.txt" });
+      await assert.rejects(
+        runProject(root, { dryRun: true }),
+        /Setup scan exceeds 50,000 entries/,
+      );
+      await assert.rejects(
+        scanEnvironment(root),
+        /Environment review exceeds 50,000 entries/,
+      );
+    } finally {
+      mock.mock.restore();
+    }
+  }));
