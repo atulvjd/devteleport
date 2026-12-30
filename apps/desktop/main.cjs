@@ -265,6 +265,8 @@ ipcMain.handle("operation", async (event, input) => {
       "store-init",
       "store-capture",
       "store-list",
+      "store-delete",
+      "check-services",
       "store-export",
       "store-restore",
       "fsck",
@@ -293,7 +295,7 @@ ipcMain.handle("operation", async (event, input) => {
   )
     throw new Error("Choose an absolute workspace or snapshot path");
   if (running) throw new Error("An operation is already running.");
-  if (input.action === "run-project") {
+  if (["run-project", "check-services"].includes(input.action)) {
     const stat = await fs.lstat(input.source);
     const data = await localData();
     if (
@@ -410,6 +412,33 @@ ipcMain.handle("operation", async (event, input) => {
     if (input.excludeGenerated) args.push("--exclude-generated");
     for (const prefix of (input.exclusions || "").split("\n").filter(Boolean))
       args.push("--exclude", prefix);
+  } else if (input.action === "store-delete") {
+    if (
+      typeof input.checkpoint !== "string" ||
+      !/^[a-f0-9]{64}$/.test(input.checkpoint)
+    )
+      throw new Error("Select a checkpoint.");
+    args.push(input.checkpoint, "--store", input.source);
+    if (input.dryRun) args.push("--dry-run");
+    else {
+      if (
+        input.approveCleanup !== true ||
+        typeof input.planId !== "string" ||
+        !/^[a-f0-9]{64}$/.test(input.planId)
+      )
+        throw new Error("Preview and approve deletion first.");
+      const answer = await dialog.showMessageBox(win, {
+        type: "warning",
+        buttons: ["Cancel", "Delete permanently"],
+        defaultId: 0,
+        cancelId: 0,
+        message:
+          "Permanently remove this checkpoint and its exclusive objects?",
+        detail: input.source + "\n" + input.checkpoint,
+      });
+      if (answer.response !== 1) throw new Error("Deletion cancelled.");
+      args.push("--approve-cleanup", "--plan-id", input.planId);
+    }
   } else if (input.action === "receive") {
     if (!input.approveReceive)
       throw new Error("Explicit receiver approval is required");
@@ -441,7 +470,20 @@ ipcMain.handle("operation", async (event, input) => {
       args.push(input.checkpoint, "--store", input.source);
       if (input.action === "store-export") args.push("--target", input.target);
     } else args.push(input.source);
+    if (input.action === "check-services") {
+      if (
+        !input.approveExecution ||
+        input.dryRun ||
+        !path.isAbsolute(input.dbConfig)
+      )
+        throw new Error("Approve an external service mapping.");
+      args.push("--db-config", input.dbConfig, "--approve-execution");
+    }
     if (input.action === "run-project") {
+      if (input.port && !input.dryRun) {
+        if (!/^\d{4,5}$/.test(input.port)) throw new Error("Invalid port");
+        args.push("--port", input.port);
+      }
       if (input.dryRun) args.push("--dry-run");
       else {
         for (const key of ["packageDirectory", "script", "planId"])
@@ -590,7 +632,28 @@ ipcMain.handle("operation", async (event, input) => {
         root: report.root,
         state: report.state,
         packages: report.packages.map(
-          ({ directory, command, state, key, ecosystem }) => ({
+          ({
+            directory,
+            command,
+            state,
+            key,
+            ecosystem,
+            manager,
+            managerVersion,
+            exitCode,
+            durationMs,
+            startedAt,
+            completedAt,
+            verification,
+          }) => ({
+            manager,
+            managerVersion,
+            exitCode,
+            durationMs,
+            startedAt,
+            completedAt,
+            verification,
+            retry: input.action === "setup",
             directory: directory.slice(0, 4096),
             command: command.slice(0, 4096),
             state,
@@ -612,6 +675,18 @@ ipcMain.handle("operation", async (event, input) => {
       updateData((data) => {
         const previous =
           data.lastSetup?.root === saved.root ? data.lastSetup : null;
+        if (["failed", "cancelled", "installed"].includes(saved.state))
+          data.installHistory = [
+            ...(data.installHistory || []).filter(
+              (item) => item.root === saved.root,
+            ),
+            {
+              root: saved.root,
+              state: saved.state,
+              updatedAt: saved.updatedAt,
+              packages: saved.packages,
+            },
+          ].slice(-5);
         // A partial retry does not erase earlier successful installation history.
         data.lastSetup = {
           ...saved,
@@ -660,6 +735,7 @@ ipcMain.handle("operation", async (event, input) => {
             [
               "store-capture",
               "store-restore",
+              "store-delete",
               "store-export",
               "fsck",
               "send",
@@ -687,9 +763,14 @@ ipcMain.handle("operation", async (event, input) => {
       if (!line.startsWith("DTP_PROGRESS:")) return;
       try {
         const value = JSON.parse(line.slice(13));
-        if (
+        if (value.kind === "verification" && input.action === "run-project")
+          sendToWindow("progress", {
+            kind: "verification",
+            event: value.event,
+          });
+        else if (
           value.kind === "installation" &&
-          ["restore", "setup"].includes(input.action)
+          ["restore", "store-restore", "setup"].includes(input.action)
         )
           rememberInstallation(value.report);
         else if (
@@ -1158,9 +1239,12 @@ function awaitSummary(input, result) {
         ...data.snapshots.filter((s) => s.file !== result.output),
       ].slice(0, 30);
     }
-    if (input.action === "restore")
+    if (["restore", "store-restore"].includes(input.action))
       data.lastRestore = {
         target: result.target,
+        expectedFiles: (result.environment || [])
+          .filter((file) => file.included)
+          .map((file) => file.path),
         fileCount: result.fileCount,
         verified: result.verification?.ok === true,
         completedAt: timestamp,

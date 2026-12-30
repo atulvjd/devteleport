@@ -138,6 +138,11 @@ try {
   await assert.rejects(fs.stat(path.join(target, ".env.local")));
   await page.locator("#reviewStartup").click();
   await done();
+  assert.equal(await page.locator("#verificationStages > *").count(), 10);
+  assert.match(
+    await page.locator("#stage-configuration").textContent(),
+    /MISSING_VALUE/,
+  );
   await page.locator("#approveStartup").check();
   await page.locator("#runStartup").click();
   await page.waitForFunction(() =>

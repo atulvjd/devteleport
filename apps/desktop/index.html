@@ -728,6 +728,19 @@ Choose a project above, then select Inspect.</pre>
         <article class="card" id="startupPanel" hidden>
           <h3>Run your restored project</h3>
           <button id="reviewStartup">Review startup commands</button>
+          <button id="checkServices" class="text-button">
+            Check services using selected external mapping…
+          </button>
+          <div id="verificationStages" aria-live="polite"></div>
+          <label
+            >Optional HTTP health port · GET 127.0.0.1/health after
+            approval<input
+              type="number"
+              min="1024"
+              max="65535"
+              id="healthPort"
+              placeholder="Leave blank to skip"
+          /></label>
           <div id="startupCommands"></div>
           <label class="check"
             ><input type="checkbox" id="approveStartup" />Approve running the
@@ -883,6 +896,9 @@ Choose a project above, then select Inspect.</pre>
               <div id="storeRestoreReview" class="review-summary" hidden></div>
             </div>
           </div>
+          <button id="previewDelete" class="text-button">
+            Preview checkpoint deletion
+          </button>
           <div id="storeResult" aria-live="polite"></div>
         </article>
         <article class="card">

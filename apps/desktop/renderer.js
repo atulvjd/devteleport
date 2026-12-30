@@ -985,6 +985,17 @@ function renderSetupRecovery(report) {
       ? "Installed previously"
       : labels[pkg.state] || "Review required";
     detail.append(name, command);
+    if (pkg.startedAt) {
+      const metrics = document.createElement("small");
+      metrics.textContent = [
+        pkg.manager,
+        pkg.managerVersion,
+        pkg.retry ? "Retry" : "Initial attempt",
+        "exit " + (pkg.exitCode ?? "pending or unavailable"),
+        (pkg.durationMs ?? "—") + " ms",
+      ].join(" · ");
+      detail.append(metrics);
+    }
     item.append(checkbox, detail, status);
     container.append(item);
   }
@@ -1586,8 +1597,47 @@ $("receiveButton").onclick = () =>
     approveReceive: $("approveReceive").checked,
     toolDirectories: $("toolDirectories").value,
   }).catch(() => {});
+function renderCheck(event) {
+  const panel = $("verificationStages");
+  const item = row(event.name + " · " + event.status, event.summary);
+  item.id = "stage-" + event.id;
+  const prior = $(item.id);
+  if (prior) prior.replaceWith(item);
+  else panel.append(item);
+}
+$("checkServices").onclick = async () => {
+  try {
+    const dbConfig = $("dbConfig").value;
+    if (!dbConfig)
+      throw new Error("Choose a trusted database and volume mapping first.");
+    if (
+      !window.confirm(
+        "Query mapped local databases and inspect Docker volumes using " +
+          dbConfig +
+          "?",
+      )
+    )
+      return;
+    renderCheck(
+      await execute({
+        action: "check-services",
+        source: lastData.lastRestore.target,
+        dbConfig,
+        approveExecution: true,
+        toolDirectories: $("toolDirectories").value,
+      }),
+    );
+  } catch (error) {
+    showError(error);
+  }
+};
 window.teleport.onProgress((progress) => {
   if (!busy || !acceptingProgress) return;
+  if (progress.kind === "verification") {
+    renderCheck(progress.event);
+    appendConsole("info", progress.event.name + " · " + progress.event.summary);
+    return;
+  }
   if (progress.kind === "installation") {
     renderSetupRecovery(progress.report);
     return;
@@ -1986,6 +2036,62 @@ $("reviewStartup").onclick = async () => {
       toolDirectories: $("toolDirectories").value,
     });
     $("approveStartup").checked = false;
+    $("verificationStages").replaceChildren();
+    for (const event of startupPreview.checks || []) {
+      if (event.id === "configuration") {
+        const absent = (lastData.lastRestore.expectedFiles || []).filter(
+          (file) => !startupPreview.environmentFiles?.includes(file),
+        );
+        if (absent.length) {
+          event.status = "blocked";
+          event.summary =
+            "Missing restored files: " +
+            absent.join(", ") +
+            ". " +
+            event.summary;
+        }
+      }
+      if (
+        ["authentication", "files"].includes(event.id) &&
+        lastData.lastRestore?.verified
+      )
+        renderCheck({
+          ...event,
+          status: "passed",
+          summary: "Verified at restore · " + lastData.lastRestore.completedAt,
+        });
+      else if (
+        event.id === "dependencies" &&
+        lastData.lastSetup?.root === root
+      ) {
+        const report = lastData.lastSetup;
+        renderCheck({
+          ...event,
+          status: report.state,
+          summary:
+            report.packages
+              .map(
+                (p) =>
+                  p.directory +
+                  " · " +
+                  p.state +
+                  " · " +
+                  (p.manager || "") +
+                  " " +
+                  (p.managerVersion || "") +
+                  " · exit " +
+                  (p.exitCode ?? "unknown") +
+                  " · " +
+                  (p.durationMs ?? "?") +
+                  " ms" +
+                  (p.retry ? " · retry" : ""),
+              )
+              .join(" / ") +
+            " · Manager results only. " +
+            event.summary,
+        });
+      } else renderCheck(event);
+    }
     const panel = $("startupCommands");
     panel.replaceChildren();
     for (const [index, command] of startupPreview.commands.entries()) {
@@ -2033,6 +2139,7 @@ $("runStartup").onclick = async () => {
     await execute({
       action: "run-project",
       source: preview.root,
+      port: $("healthPort").value,
       planId: preview.id,
       packageDirectory: selected.directory,
       script: selected.script,
@@ -2041,6 +2148,20 @@ $("runStartup").onclick = async () => {
     });
   } catch {
   } finally {
+    renderCheck({
+      id: "health",
+      name: "Application health",
+      status: "unknown",
+      summary: "Supervision ended. Review startup again to retry.",
+    });
+    if ($("stage-process")?.textContent.includes("running"))
+      renderCheck({
+        id: "process",
+        name: "Project process",
+        status: "stopped",
+        summary:
+          "Supervision ended. Check the console for cancellation or failure.",
+      });
     syncStartup();
   }
 };
@@ -2158,6 +2279,32 @@ async function storeAction(action, dryRun = false) {
     if (action === "fsck") {
       panel.append(
         row(
+          "Encrypted object storage",
+          result.totalBytes +
+            " bytes in store · " +
+            result.objectBytes +
+            " bytes · " +
+            result.sharedBytes +
+            " shared · " +
+            (result.orphanBytes ?? "unknown") +
+            " unreferenced",
+        ),
+      );
+      for (const id of result.interruptedCleanup || []) {
+        const retry = document.createElement("button");
+        retry.textContent = "Review interrupted cleanup · " + id.slice(0, 12);
+        retry.onclick = () => reviewDeletion(id);
+        panel.append(retry);
+      }
+      if (result.coordination?.length)
+        panel.append(
+          row(
+            "Store coordination",
+            "Active or interrupted operation. Close all clients and check the recovery guide.",
+          ),
+        );
+      panel.append(
+        row(
           result.ok ? "Integrity check passed" : "Store needs attention",
           result.checkedSnapshots +
             " checkpoints · " +
@@ -2243,6 +2390,74 @@ for (const [id, action, dry] of [
   ["restoreStore", "store-restore", false],
 ])
   $(id).onclick = () => storeAction(action, dry).catch(() => {});
+async function reviewDeletion(id) {
+  const input = { ...storeInput("store-delete", true), checkpoint: id };
+  const panel = $("storeResult");
+  panel.replaceChildren();
+  try {
+    const plan = await execute(input);
+    panel.replaceChildren(
+      row(
+        plan.recovering ? "Resume cleanup" : "Permanent deletion",
+        plan.name + " · " + id,
+      ),
+      row(
+        "References",
+        plan.references + " · " + plan.uniqueObjects + " unique",
+      ),
+      row(
+        "Exclusive objects",
+        plan.exclusiveObjects.length +
+          " · up to " +
+          plan.estimatedReclaimableBytes +
+          " bytes",
+      ),
+      row("Shared objects retained", String(plan.sharedObjects.length)),
+      row(
+        "Other referenced objects retained",
+        String(plan.untouchedReferencedObjects),
+      ),
+      row("Scope", plan.note),
+    );
+    for (const warning of plan.warnings) panel.append(row("Blocked", warning));
+    if (!plan.executionSupported) return;
+    const confirm = document.createElement("button");
+    confirm.textContent = "Delete permanently…";
+    panel.append(confirm);
+    confirm.onclick = async () => {
+      confirm.disabled = true;
+      try {
+        if (
+          (!plan.recovering && id !== $("storeCheckpoint").value) ||
+          input.source !== $("storePath").value ||
+          input.password !== $("storePassword").value
+        )
+          throw new Error("Review the selected store again.");
+        const done = await execute({
+          ...input,
+          dryRun: false,
+          approveCleanup: true,
+          planId: plan.planId,
+        });
+        $("storeCheckpoint").replaceChildren();
+        panel.replaceChildren(
+          row(
+            "Cleanup complete",
+            done.deletedObjects +
+              " objects removed · " +
+              done.actualReclaimedBytes +
+              " bytes reclaimed. List checkpoints again.",
+          ),
+        );
+      } catch (error) {
+        showError(error);
+      }
+    };
+  } catch (error) {
+    showError(error);
+  }
+}
+$("previewDelete").onclick = () => reviewDeletion($("storeCheckpoint").value);
 $("exportStore").onclick = async () => {
   try {
     const output = await window.teleport.savePath({ kind: "snapshot" });

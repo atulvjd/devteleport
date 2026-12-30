@@ -88,6 +88,12 @@ try {
   await done();
   assert.equal(await page.locator("#storeCheckpoint option").count(), 2);
   await page.locator("#storeCheckpoint").selectOption(second.checkpoint);
+  await page.locator("#previewDelete").click();
+  const preview = await done();
+  assert.equal(preview.sharedObjects.length, 1);
+  assert.equal(preview.estimatedReclaimableBytes, 0);
+  assert.equal((await fs.readdir(path.join(store, "snapshots"))).length, 2);
+  await page.locator("#storeResult button").waitFor();
   await page.locator("#storeTarget").fill(target);
   const denied = await page.evaluate(
     async ({ store, target, password, checkpoint }) => {
