@@ -564,6 +564,9 @@ test("failed nested install preserves restored files and earlier successful inst
   );
   const failed = reports.at(-1)!;
   assert.equal(failed.state, "failed");
+  assert.ok(
+    (failed.packages.find((p) => p.state === "failed")?.exitCode ?? 0) > 0,
+  );
   assert.deepEqual(
     failed.packages.map((pkg) => [pkg.directory, pkg.state]),
     [
@@ -598,6 +601,17 @@ test("failed nested install preserves restored files and earlier successful inst
       installDirectories: ["cms"],
       onInstallState: (report) => reports.push(report),
     },
+  );
+  const installedEvidence = reports
+    .at(-1)!
+    .packages.find((pkg) => pkg.directory === "cms")!;
+  assert.equal(installedEvidence.manager, "npm");
+  assert.equal(installedEvidence.exitCode, 0);
+  assert.equal(installedEvidence.verification, "manager-exit-only");
+  assert(installedEvidence.startedAt && installedEvidence.completedAt);
+  assert(
+    typeof installedEvidence.durationMs === "number" &&
+      installedEvidence.durationMs >= 0,
   );
   assert.deepEqual(
     retried.installation?.completed.map((pkg) => pkg.directory),

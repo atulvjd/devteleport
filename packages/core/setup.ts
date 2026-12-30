@@ -120,6 +120,13 @@ export type InstallationReport = {
     ecosystem?: string;
     directory: string;
     command: string;
+    manager?: string;
+    managerVersion?: string;
+    startedAt?: string;
+    completedAt?: string;
+    durationMs?: number;
+    exitCode?: number;
+    verification?: "manager-exit-only";
     state:
       | "pending"
       | "running"
@@ -850,6 +857,10 @@ export async function installDependencies(
         (p) => (p.key || p.directory) === keyFor(pkg),
       )!;
       status.state = "running";
+      status.manager = pkg.manager;
+      status.managerVersion = tool.version ?? undefined;
+      status.startedAt = new Date().toISOString();
+      const installationStarted = performance.now();
       emit();
       progress?.(`Installing dependencies: ${pkg.directory} (${pkg.manager})`);
       const secrets = activitySecrets(process.env, sensitiveValues);
@@ -907,13 +918,17 @@ export async function installDependencies(
               undefined,
           )) || (await executeEcosystem(pkg, cwd, tool.file!, run, env));
         if (!handled) await run(tool.file!, pkg.command.slice(1));
-      } catch {
+      } catch (error) {
+        const code = (error as { exitCode?: number })?.exitCode;
+        if (typeof code === "number") status.exitCode = code;
         status.state = "failed";
         // Raw tool output can contain registry credentials, URLs or script output.
         throw new Error(
           `Dependency installation failed in ${pkg.directory} (${pkg.ecosystem || pkg.manager}). Restored files and earlier successful installs remain. Review network access, package-manager script policy and the project's dependency requirements, then review and retry installation. The displayed command can also be run in a trusted terminal. Tool output was withheld to protect credentials.`,
         );
       } finally {
+        status.completedAt = new Date().toISOString();
+        status.durationMs = Math.round(performance.now() - installationStarted);
         sinks.stdout.end();
         sinks.stderr.end();
       }
@@ -924,6 +939,8 @@ export async function installDependencies(
         state: "installed",
       });
       status.state = "installed";
+      status.exitCode = 0;
+      status.verification = "manager-exit-only";
       emit();
     }
     report.state = "installed";

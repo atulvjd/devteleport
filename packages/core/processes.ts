@@ -113,6 +113,9 @@ export function spawnBuffered(
       stdio: ["pipe", "pipe", "pipe"],
     }),
   );
+  child.once("spawn", () => {
+    if (child.pid) options.onSpawn?.(child.pid);
+  });
   const stdout: Buffer[] = [],
     stderr: Buffer[] = [];
   let out = 0,
@@ -162,12 +165,14 @@ export function spawnBuffered(
     options.signal?.removeEventListener("abort", aborted);
     if (code !== 0 && !error)
       error = new Error("Tool exited unsuccessfully (" + code + ")");
+    if (error && code !== null) Object.assign(error, { exitCode: code });
     if (error) kill(child, "SIGKILL");
     callback(error, Buffer.concat(stdout), Buffer.concat(stderr));
   });
   return child;
 }
 export type ToolOptions = ExecFileOptions & {
+  onSpawn?: (pid: number) => void;
   streamOnly?: boolean;
   detached?: boolean;
   onOutput?: (stream: "stdout" | "stderr", chunk: Buffer) => void;

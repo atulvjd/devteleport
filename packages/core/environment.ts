@@ -35,22 +35,22 @@ export const environmentKeys = (text: string) =>
     ),
   ].sort();
 function configuredKeys(text: string) {
-  return [
-    ...new Set(
-      [
-        ...text.matchAll(
-          /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*(.*)$/gm,
-        ),
-      ]
-        .filter((match) => {
-          const value = match[2].trim();
-          return (
-            value && !value.startsWith("#") && !["''", '\"\"'].includes(value)
-          );
-        })
-        .map((match) => match[1]),
-    ),
-  ].sort();
+  // Track presence only. A later empty assignment clears an earlier value.
+  const configured = new Set<string>();
+  for (const [, key, raw] of text.matchAll(
+    /^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*(.*)$/gm,
+  )) {
+    if (key.length > 256) continue;
+    const value = raw.trim();
+    if (
+      !value ||
+      value.startsWith("#") ||
+      /^(?:'\s*'|"\s*"|`\s*`)\s*(?:#.*)?$/.test(value)
+    )
+      configured.delete(key);
+    else configured.add(key);
+  }
+  return [...configured].sort();
 }
 export type EnvironmentPreview = {
   path: string;
@@ -153,6 +153,7 @@ export async function scanEnvironment(
           entries.push({
             path: file,
             keys: environmentKeys(text),
+            configuredKeys: configuredKeys(text),
             template: /\.(example|sample|template)$/.test(file),
             included: false,
           });

@@ -1,7 +1,9 @@
+import { check, verification, healthProbe } from "./verification.ts";
+import net from "node:net";
 import fs from "node:fs/promises";
 import { constants } from "node:fs";
 import path from "node:path";
-import { readEnvironmentFile } from "./environment.ts";
+import { scanEnvironment, readEnvironmentFile } from "./environment.ts";
 import { setupDirectory } from "./setup.ts";
 import { execText } from "./processes.ts";
 import {
@@ -14,6 +16,8 @@ import {
 export async function runProject(
   directory: string,
   options: {
+    port?: string;
+    onCheck?: (event: ReturnType<typeof check>) => void;
     packageDirectory?: string;
     script?: string;
     dryRun?: boolean;
@@ -38,6 +42,10 @@ export async function runProject(
     return {
       root,
       id: plan.id,
+      checks: await verification(root, plan),
+      environmentFiles: (await scanEnvironment(root)).files.map(
+        (file) => file.path,
+      ),
       commands,
       warning:
         "Starting a project executes its scripts with your user permissions. Review the command and project first.",
@@ -104,20 +112,143 @@ export async function runProject(
     (text) => options.onLog?.({ stream: "stderr", text }),
     secrets,
   );
+  const port = options.port === undefined ? undefined : Number(options.port);
+  if (port !== undefined) {
+    if (!/^\d{4,5}$/.test(options.port!) || port < 1024 || port > 65535)
+      throw new Error("Choose a loopback health port from 1024 to 65535.");
+    await new Promise<void>((resolve, reject) => {
+      const server = net.createServer((socket) => socket.destroy());
+      server.once("error", () =>
+        reject(
+          new Error(
+            "Health port already occupied or unavailable. Stop the prior process or choose another port.",
+          ),
+        ),
+      );
+      server.listen(port, "127.0.0.1", () => server.close(() => resolve()));
+    });
+  }
+  const started = performance.now(),
+    controller = new AbortController();
+  const events: ReturnType<typeof check>[] = [];
+  function record(event: ReturnType<typeof check>) {
+    events.push(event);
+    options.onCheck?.(event);
+  }
+  record(
+    check(
+      "approval",
+      "passed",
+      "Reviewed startup command approved.",
+      "Current manifest plan",
+    ),
+  );
+  let pid: number | undefined,
+    startedAt: string | undefined,
+    timer: ReturnType<typeof setTimeout> | undefined;
+  async function poll() {
+    const state = await healthProbe(port!, controller.signal);
+    if (controller.signal.aborted) return;
+    const elapsed = performance.now() - started;
+    if (state === "ok")
+      record(
+        check(
+          "health",
+          "passed",
+          "HTTP 200 on /health. Endpoint response verified only.",
+          "Loopback GET",
+          elapsed,
+        ),
+      );
+    else if (elapsed >= 15000)
+      record(
+        check(
+          "health",
+          "failed",
+          "Health endpoint did not return 200. Check the service and port.",
+          "Loopback GET",
+          elapsed,
+        ),
+      );
+    else timer = setTimeout(poll, 500);
+  }
   try {
     await execText(selected.command[0], selected.command.slice(1), {
       cwd,
       env,
       streamOnly: true,
+      onSpawn: (value) => {
+        pid = value;
+        startedAt = new Date().toISOString();
+        record(
+          check(
+            "process",
+            "running",
+            "Started PID " + pid + ".",
+            "Supervised spawn",
+            performance.now() - started,
+          ),
+        );
+        record(
+          check(
+            "health",
+            port ? "running" : "unknown",
+            port
+              ? "Checking local /health."
+              : "No health endpoint selected. Process activity alone cannot verify readiness.",
+            "Launch policy",
+          ),
+        );
+        if (port) void poll();
+      },
       onOutput: (stream, chunk) =>
         (stream === "stdout" ? stdout : stderr).write(chunk),
     });
-    return { root, command: selected, state: "exited", exitCode: 0 };
-  } catch {
+    record(
+      check(
+        "process",
+        "passed",
+        "Process exited with code 0. No running application verified.",
+        "Process exit",
+        performance.now() - started,
+      ),
+    );
+    return {
+      root,
+      command: selected,
+      state: "exited",
+      exitCode: 0,
+      pid,
+      startedAt,
+      durationMs: Math.round(performance.now() - started),
+      checks: events,
+    };
+  } catch (error) {
+    record(
+      check(
+        "process",
+        "failed",
+        "Startup stopped. Exit code " +
+          ((error as { exitCode?: number }).exitCode ?? "unavailable") +
+          ". Review filtered logs.",
+        "Process exit",
+        performance.now() - started,
+      ),
+    );
     throw new Error(
       "Project process stopped or exited unsuccessfully. Review the live log for details.",
     );
   } finally {
+    controller.abort();
+    clearTimeout(timer);
+    record(
+      check(
+        "health",
+        "unknown",
+        "Process stopped. No current health evidence.",
+        "Process exit",
+      ),
+    );
     stdout.end();
     stderr.end();
   }
