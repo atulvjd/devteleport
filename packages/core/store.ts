@@ -1,3 +1,4 @@
+import { acquireStoreLease } from "./store-lock.ts";
 import fs from "node:fs/promises";
 import { constants, createWriteStream } from "node:fs";
 import path from "node:path";
@@ -139,10 +140,19 @@ async function withStore<T>(
   location: string,
   password: string,
   action: (store: Store) => Promise<T>,
+  mode: "shared" | "exclusive" | "inspect" = "shared",
 ) {
   const store = await openStore(location, password);
   try {
-    return await action(store);
+    const release =
+      mode === "inspect"
+        ? undefined
+        : await acquireStoreLease(store.root, mode === "exclusive");
+    try {
+      return await action(store);
+    } finally {
+      await release?.();
+    }
   } finally {
     store.key.fill(0);
   }
@@ -340,8 +350,8 @@ function fullManifest(manifest: Manifest): Manifest {
     blob.data = "";
   return validateStreamingManifest(result);
 }
-async function readCheckpoint(store: Store, id: string) {
-  const file = await checkpointPath(store, id),
+async function readCheckpoint(store: Store, id: string, recovery?: string) {
+  const file = recovery ?? (await checkpointPath(store, id)),
     parts: Buffer[] = [];
   for await (const chunk of decrypt(store, file, "checkpoint", id))
     parts.push(chunk);
@@ -634,131 +644,165 @@ export async function restoreFromStore(
   if (!options.password) throw new Error("Store passphrase required");
   // A portable archive lets the established restore engine retain all approvals,
   // target validation, recovery and verification behavior.
-  const work = await fs.mkdtemp(
-    path.join(os.tmpdir(), "devteleport-store-restore-"),
-  );
-  await fs.chmod(work, 0o700);
-  try {
-    const file = path.join(work, "checkpoint.dtp");
-    await exportFromStore(location, id, file, options.password);
-    return {
-      ...(await restore(file, { ...options, base: undefined })),
-      store: path.resolve(location),
-      checkpoint: id,
-    };
-  } finally {
-    await fs.rm(work, { recursive: true, force: true });
-  }
+  const password = options.password;
+  return withStore(location, password, async () => {
+    const work = await fs.mkdtemp(
+      path.join(os.tmpdir(), "devteleport-store-restore-"),
+    );
+    await fs.chmod(work, 0o700);
+    try {
+      const file = path.join(work, "checkpoint.dtp");
+      await exportFromStore(location, id, file, password);
+      return {
+        ...(await restore(file, { ...options, base: undefined })),
+        store: path.resolve(location),
+        checkpoint: id,
+      };
+    } finally {
+      await fs.rm(work, { recursive: true, force: true });
+    }
+  });
 }
 
 export async function fsckStore(location: string, password: string) {
-  return withStore(location, password, async (store) => {
-    const corrupt: { kind: string; id: string; reason: string }[] = [],
-      missing: string[] = [],
-      references = new Map<string, number>(),
-      seen = new Set<string>();
-    let checkedSnapshots = 0,
-      checkedObjects = 0;
-    const unreferenced: string[] = [];
-    let ids: string[] = [];
-    try {
-      ids = await checkpointIds(store, corrupt);
-    } catch {
-      corrupt.push({
-        kind: "directory",
-        id: "snapshots",
-        reason: "Unexpected checkpoint directory entry",
-      });
-    }
-    for (const id of ids) {
-      throwIfCancelled();
+  return withStore(
+    location,
+    password,
+    async (store) => {
+      const corrupt: { kind: string; id: string; reason: string }[] = [],
+        missing: string[] = [],
+        references = new Map<string, number>(),
+        seen = new Set<string>();
+      let checkedSnapshots = 0,
+        checkedObjects = 0;
+      let objectBytes = 0,
+        sharedBytes = 0,
+        orphanBytes = 0;
+      const owners = new Map<string, number>();
+      const unreferenced: string[] = [];
+      let ids: string[] = [];
       try {
-        const m = await readCheckpoint(store, id);
-        checkedSnapshots++;
-        for (const blob of blobs(m)) {
-          const previous = references.get(blob.checksum);
-          if (previous !== undefined && previous !== blob.size)
-            throw new Error("Conflicting object sizes");
-          references.set(blob.checksum, blob.size);
-        }
+        ids = await checkpointIds(store, corrupt);
       } catch {
         corrupt.push({
-          kind: "checkpoint",
-          id,
-          reason: "Checkpoint authentication or metadata validation failed",
-        });
-      }
-    }
-    const shards = await fs.readdir(path.join(store.root, "objects"), {
-      withFileTypes: true,
-    });
-    for (const shard of shards) {
-      if (!shard.isDirectory() || !/^[a-f0-9]{2}$/.test(shard.name)) {
-        corrupt.push({
           kind: "directory",
-          id: shard.name,
-          reason: "Unexpected object directory entry",
+          id: "snapshots",
+          reason: "Unexpected checkpoint directory entry",
         });
-        continue;
       }
-      const entries = await fs.readdir(
-        path.join(store.root, "objects", shard.name),
-        { withFileTypes: true },
-      );
-      for (const entry of entries) {
+      for (const id of ids) {
         throwIfCancelled();
-        if (++checkedObjects > maximumEntries)
-          throw new Error("Snapshot store exceeds the object scan limit");
-        const id = shard.name + entry.name.slice(0, -5);
-        if (!entry.isFile() || !entry.name.endsWith(".dtpo") || !validId(id)) {
+        try {
+          const m = await readCheckpoint(store, id);
+          checkedSnapshots++;
+          for (const key of new Set(blobs(m).map((b) => b.checksum)))
+            owners.set(key, (owners.get(key) || 0) + 1);
+          for (const blob of blobs(m)) {
+            const previous = references.get(blob.checksum);
+            if (previous !== undefined && previous !== blob.size)
+              throw new Error("Conflicting object sizes");
+            references.set(blob.checksum, blob.size);
+          }
+        } catch {
           corrupt.push({
-            kind: "object",
-            id: shard.name + "/" + entry.name,
-            reason: "Unexpected object entry or symbolic link",
+            kind: "checkpoint",
+            id,
+            reason: "Checkpoint authentication or metadata validation failed",
+          });
+        }
+      }
+      const shards = await fs.readdir(path.join(store.root, "objects"), {
+        withFileTypes: true,
+      });
+      for (const shard of shards) {
+        if (!shard.isDirectory() || !/^[a-f0-9]{2}$/.test(shard.name)) {
+          corrupt.push({
+            kind: "directory",
+            id: shard.name,
+            reason: "Unexpected object directory entry",
           });
           continue;
         }
-        seen.add(id);
-        try {
-          await verifyObject(store, id, references.get(id));
-          if (!references.has(id)) unreferenced.push(id);
-        } catch {
-          corrupt.push({
-            kind: "object",
-            id,
-            reason: "Object authentication, size or checksum validation failed",
-          });
+        const entries = await fs.readdir(
+          path.join(store.root, "objects", shard.name),
+          { withFileTypes: true },
+        );
+        for (const entry of entries) {
+          throwIfCancelled();
+          if (++checkedObjects > maximumEntries)
+            throw new Error("Snapshot store exceeds the object scan limit");
+          const id = shard.name + entry.name.slice(0, -5);
+          if (
+            !entry.isFile() ||
+            !entry.name.endsWith(".dtpo") ||
+            !validId(id)
+          ) {
+            corrupt.push({
+              kind: "object",
+              id: shard.name + "/" + entry.name,
+              reason: "Unexpected object entry or symbolic link",
+            });
+            continue;
+          }
+          seen.add(id);
+          try {
+            const size = (await fs.lstat(await objectPath(store, id))).size;
+            objectBytes += size;
+            if ((owners.get(id) || 0) > 1) sharedBytes += size;
+            await verifyObject(store, id, references.get(id));
+            if (!references.has(id) && !corrupt.length) orphanBytes += size;
+            if (!references.has(id)) unreferenced.push(id);
+          } catch {
+            corrupt.push({
+              kind: "object",
+              id,
+              reason:
+                "Object authentication, size or checksum validation failed",
+            });
+          }
         }
       }
-    }
-    for (const id of references.keys()) if (!seen.has(id)) missing.push(id);
-    await directory(path.join(store.root, "work"));
-    const pending = await fs.readdir(path.join(store.root, "work"));
-    return {
-      store: store.root,
-      ok: corrupt.length === 0 && missing.length === 0,
-      checkedSnapshots,
-      checkedObjects,
-      referencedObjects: references.size,
-      missing: missing.sort(),
-      corrupt,
-      unreferencedObjects: unreferenced.sort(),
-      pendingOperations: pending.length,
-      warnings: [
-        ...(unreferenced.length
-          ? [
-              "Unreferenced objects remain stored. They may belong to an interrupted or concurrent capture.",
-            ]
-          : []),
-        ...(pending.length
-          ? [
-              "Temporary operation directories exist. A capture/export may be active or may have been interrupted.",
-            ]
-          : []),
-      ],
-      note: "Integrity checking is read-only. Retain a separate backup of the store and its passphrase.",
-    };
-  });
+      for (const id of references.keys()) if (!seen.has(id)) missing.push(id);
+      await directory(path.join(store.root, "work"));
+      const pending = await fs.readdir(path.join(store.root, "work"));
+      return {
+        store: store.root,
+        ok: corrupt.length === 0 && missing.length === 0,
+        checkedSnapshots,
+        checkedObjects,
+        totalBytes: await inventoryBytes(store.root),
+        objectBytes,
+        sharedObjects: [...owners.values()].filter((count) => count > 1).length,
+        sharedBytes,
+        orphanBytes: corrupt.length ? null : orphanBytes,
+        referencedObjects: references.size,
+        missing: missing.sort(),
+        corrupt,
+        unreferencedObjects: unreferenced.sort(),
+        pendingOperations: pending.length,
+        interruptedCleanup: pending
+          .filter((n) => /^delete-[a-f0-9]{64}$/.test(n))
+          .map((n) => n.slice(7)),
+        coordination: (await fs.readdir(store.root)).filter(
+          (n) => n.startsWith(".lease-") || n === ".operation-gate",
+        ),
+        warnings: [
+          ...(unreferenced.length
+            ? [
+                "Unreferenced objects remain stored. They may belong to an interrupted or concurrent capture.",
+              ]
+            : []),
+          ...(pending.length
+            ? [
+                "Temporary operation directories exist. A capture/export may be active or may have been interrupted.",
+              ]
+            : []),
+        ],
+        note: "Integrity checking is read-only. Retain a separate backup of the store and its passphrase.",
+      };
+    },
+    "inspect",
+  );
 }
 export async function fsckSnapshot(
   file: string,
@@ -783,4 +827,298 @@ export async function fsckSnapshot(
       ],
     };
   }
+}
+
+/** Read-only, authoritative reference inventory. Execution must revalidate under an exclusive store lock. */
+export async function previewCheckpointDeletion(
+  location: string,
+  id: string,
+  password: string,
+) {
+  validateId(id);
+  return withStore(
+    location,
+    password,
+    (store) => deletionPlan(store, id, false),
+    "inspect",
+  );
+}
+async function deletionPlan(store: Store, id: string, locked: boolean) {
+  const journal = "delete-" + id,
+    marker = path.join(store.root, "work", journal);
+  const work = await fs.readdir(path.join(store.root, "work"));
+  const recovering = work.includes(journal);
+  const started = performance.now();
+  const ids = await checkpointIds(store);
+  if (!ids.includes(id) && !recovering)
+    throw new Error("Checkpoint not found; unlock the store again.");
+  let chosen: Manifest | undefined;
+  const revisions: { id: string; checksum: string }[] = [];
+  const owners = new Map<string, Set<string>>();
+  const sizes = new Map<string, number>();
+  for (const checkpoint of ids) {
+    throwIfCancelled();
+    const manifest = await readCheckpoint(store, checkpoint);
+    if (checkpoint === id) chosen = manifest;
+    revisions.push({
+      id: checkpoint,
+      checksum: digest(
+        await readSmall(
+          await checkpointPath(store, checkpoint),
+          V2_LIMITS.metadata + 32,
+        ),
+      ),
+    });
+    for (const blob of blobs(manifest)) {
+      const previous = sizes.get(blob.checksum);
+      if (previous !== undefined && previous !== blob.size)
+        throw new Error("Conflicting object sizes; run fsck before cleanup.");
+      sizes.set(blob.checksum, blob.size);
+      const references = owners.get(blob.checksum) ?? new Set<string>();
+      references.add(checkpoint);
+      owners.set(blob.checksum, references);
+    }
+  }
+  const removed = !ids.includes(id);
+  const manifest = recovering
+    ? await readCheckpoint(store, id, marker)
+    : chosen!;
+  if (recovering && !removed) {
+    const a = await fs.lstat(marker),
+      b = await fs.lstat(await checkpointPath(store, id));
+    if (a.dev !== b.dev || a.ino !== b.ino)
+      throw new Error(
+        "Checkpoint identity changed. Retain the recovery record and inspect the store.",
+      );
+  }
+  for (const blob of blobs(manifest)) {
+    const refs = owners.get(blob.checksum) ?? new Set<string>();
+    refs.add(id);
+    owners.set(blob.checksum, refs);
+    if (sizes.has(blob.checksum) && sizes.get(blob.checksum) !== blob.size)
+      throw new Error("Conflicting object sizes");
+    sizes.set(blob.checksum, blob.size);
+  }
+  const selected = new Set(blobs(manifest).map((blob) => blob.checksum));
+  const exclusive: string[] = [],
+    shared: string[] = [],
+    warnings: string[] = [];
+  let estimatedReclaimableBytes = 0;
+  for (const [key, size] of sizes)
+    if (!selected.has(key)) {
+      throwIfCancelled();
+      const stat = await fs.lstat(await objectPath(store, key));
+      if (!stat.isFile() || stat.size !== size + 32)
+        throw new Error("Invalid retained object. Run fsck before cleanup.");
+    }
+  for (const object of selected) {
+    throwIfCancelled();
+    try {
+      await verifyObject(store, object, sizes.get(object));
+    } catch (error) {
+      if (
+        removed &&
+        owners.get(object)!.size === 1 &&
+        (error as NodeJS.ErrnoException).code === "ENOENT"
+      )
+        continue;
+      throw error;
+    }
+    if (owners.get(object)!.size === 1) {
+      exclusive.push(object);
+      const stat = await fs.lstat(await objectPath(store, object));
+      if (stat.nlink === 1) estimatedReclaimableBytes += stat.size;
+    } else shared.push(object);
+  }
+  const pending = work.filter((n) => n !== journal);
+  if (!locked)
+    pending.push(
+      ...(await fs.readdir(store.root)).filter(
+        (n) => n.startsWith(".lease-") || n === ".operation-gate",
+      ),
+    );
+  if (pending.length)
+    warnings.push(
+      "Store work directories exist. A capture may be active or interrupted; cleanup must not proceed.",
+    );
+  // This token binds a future confirmation to the complete encrypted checkpoint set.
+  const planId = digest(
+    JSON.stringify({
+      root: store.root,
+      store: store.config.id,
+      selected: id,
+      recovering,
+      exclusive: exclusive.sort(),
+      revisions,
+      pending: pending.sort(),
+    }),
+  );
+  return {
+    store: store.root,
+    checkpoint: id,
+    name: manifest.name,
+    planId,
+    readOnly: true,
+    references: blobs(manifest).length,
+    uniqueObjects: selected.size,
+    exclusiveObjects: exclusive.sort(),
+    sharedObjects: shared.sort(),
+    untouchedReferencedObjects: owners.size - selected.size + shared.length,
+    recovering,
+    removed,
+    estimatedReclaimableBytes,
+    actualReclaimedBytes: 0,
+    warnings,
+    activeOrInterruptedOperations: pending.length,
+    executionSupported: !pending.length,
+    note: "Preview only. Shared objects and unrelated orphan objects will remain. Deletion is permanent.",
+    durationMs: Math.round(performance.now() - started),
+  };
+}
+async function syncDirectory(dir: string) {
+  const handle = await fs.open(
+    dir,
+    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
+  );
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+export async function deleteCheckpoint(
+  location: string,
+  id: string,
+  password: string,
+  planId: string,
+  approved: boolean,
+  progress?: (phase: string) => void,
+) {
+  validateId(id);
+  if (approved !== true || !planId)
+    throw new Error("Preview first and explicitly approve cleanup.");
+  return withStore(
+    location,
+    password,
+    async (store) => {
+      progress?.("Revalidating all checkpoint references");
+      const plan = await deletionPlan(store, id, true);
+      if (!plan.executionSupported || plan.planId !== planId)
+        throw new Error("Store changed or busy. Preview cleanup again.");
+      const work = path.join(store.root, "work"),
+        marker = path.join(work, "delete-" + id);
+      let actualReclaimedBytes = 0,
+        deletedObjects = 0;
+      throwIfCancelled();
+      try {
+        if (!plan.removed) {
+          const original = await checkpointPath(store, id);
+          if (!plan.recovering) await fs.link(original, marker);
+          await syncDirectory(work);
+          await fs.unlink(original);
+        }
+        await syncDirectory(path.join(store.root, "snapshots"));
+        const shards = new Set<string>();
+        for (const key of plan.exclusiveObjects) {
+          throwIfCancelled();
+          const file = await objectPath(store, key);
+          const stat = await fs.lstat(file);
+          if (!stat.isFile()) throw new Error("Object changed");
+          await fs.unlink(file);
+          shards.add(path.dirname(file));
+          deletedObjects++;
+          if (deletedObjects === 1 || deletedObjects % 100 === 0)
+            progress?.(
+              "Removed " +
+                deletedObjects +
+                " of " +
+                plan.exclusiveObjects.length +
+                " exclusive objects",
+            );
+          if (stat.nlink === 1) actualReclaimedBytes += stat.size;
+        }
+        for (const shard of shards) await syncDirectory(shard);
+        await fs.unlink(marker);
+        await syncDirectory(work);
+        return {
+          checkpoint: id,
+          deletedObjects,
+          actualReclaimedBytes,
+          sharedObjectsPreserved: plan.sharedObjects.length,
+          complete: true,
+        };
+      } catch {
+        throw new Error(
+          "Cleanup interrupted after removing " +
+            deletedObjects +
+            " objects (" +
+            actualReclaimedBytes +
+            " bytes). Run fsck, then preview this checkpoint again if listed for recovery.",
+        );
+      }
+    },
+    "exclusive",
+  );
+}
+
+/** Logical file sizes. Do not follow links or double count a linked journal. */
+async function inventoryBytes(root: string) {
+  let total = 0;
+  const seen = new Set<string>();
+  async function walk(dir: string, depth: number) {
+    if (depth > 5) return;
+    for (const item of await fs.readdir(dir, { withFileTypes: true })) {
+      throwIfCancelled();
+      const file = path.join(dir, item.name);
+      if (item.isDirectory()) await walk(file, depth + 1);
+      else if (item.isFile()) {
+        const stat = await fs.lstat(file);
+        const key = stat.dev + ":" + stat.ino;
+        if (!seen.has(key)) total += stat.size;
+        seen.add(key);
+      }
+    }
+  }
+  await walk(root, 0);
+  return total;
+}
+/** Exact lease name, authenticated local store, dead local owner only. Never age out a lock. */
+export async function recoverLease(
+  location: string,
+  password: string,
+  name: string,
+  approved: boolean,
+) {
+  if (!approved || !/^\.lease-(shared|exclusive)-[a-f0-9-]{36}$/.test(name))
+    throw new Error("Approve an exact lease reported by fsck.");
+  return withStore(
+    location,
+    password,
+    async (store) => {
+      const file = path.join(store.root, name);
+      const lease = JSON.parse((await readSmall(file, 1024)).toString());
+      if (
+        lease.host !== os.hostname() ||
+        !Number.isSafeInteger(lease.pid) ||
+        lease.pid <= 0 ||
+        lease.pid > 2147483647
+      )
+        throw new Error(
+          "Unknown lease owner. Keep the lease and inspect offline.",
+        );
+      try {
+        process.kill(lease.pid, 0);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ESRCH") {
+          await fs.unlink(file);
+          await syncDirectory(store.root);
+          return { released: name };
+        }
+      }
+      throw new Error(
+        "Lease owner active or unverifiable. Close the operation first.",
+      );
+    },
+    "inspect",
+  );
 }
