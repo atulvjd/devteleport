@@ -1,4 +1,8 @@
-# DevTeleport 0.2.8 · Apple Silicon prerelease
+# DevTeleport 0.2.9 · Cross-platform test branch
+
+[Windows and Ubuntu setup](docs/WINDOWS-LINUX.md) · [Installer test runs](https://github.com/atulvjd/devteleport/actions/workflows/desktop-native.yml)
+
+## Previous Apple Silicon prerelease · 0.2.8
 
 [Release notes](docs/RELEASE-NOTES-0.2.8.md) · [Download for Apple Silicon](https://github.com/atulvjd/devteleport/releases/tag/v0.2.8) · [Checkpoint cleanup](docs/SNAPSHOT-STORE.md#checkpoint-cleanup) · [Startup verification](docs/WORKSPACE-READINESS.md#after-restoring)
 
