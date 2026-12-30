@@ -1,4 +1,5 @@
 // Synthetic archives contain no project data or real secrets.
+import { snapshotMetadata } from "../dist/backend/packages/core/stream-v2.js";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -33,13 +34,17 @@ try {
     await fs.chmod(path.join(root, files[0]), 0o755);
     await fs.writeFile(path.join(root, ".env"), "TEST=excluded");
     for (const format of [1, 2]) {
-      await capture({
+      const saved = await capture({
         root,
         output,
         password,
         format,
         name: process.platform + "-" + format,
       });
+      if (process.platform === "win32") {
+        const manifest = await snapshotMetadata(saved.output, password);
+        assert.equal(manifest.files.find((f) => f.path === "app").mode, 0o700);
+      }
     }
   } else {
     assert.equal(operation, "restore");
@@ -63,6 +68,11 @@ try {
         await assert.rejects(fs.stat(path.join(target, ".env")), {
           code: "ENOENT",
         });
+        if (origin === "win32" && process.platform !== "win32")
+          assert.equal(
+            (await fs.stat(path.join(target, "app"))).mode & 0o777,
+            0o700,
+          );
         if (process.platform !== "win32")
           assert.equal(
             (await fs.stat(path.join(target, files[0]))).mode & 0o777,

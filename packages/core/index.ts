@@ -347,8 +347,10 @@ export async function inspect(directory = ".") {
   };
 }
 // Windows reports synthetic group/other bits. Never grant those on POSIX restore.
-function archiveMode(mode: number) {
-  return mode & (process.platform === "win32" ? 0o700 : 0o777);
+function archiveMode(mode: number, directory = false) {
+  if (process.platform !== "win32") return mode & 0o777;
+  // Windows does not report the POSIX search bit needed to enter directories.
+  return directory ? 0o700 : mode & 0o600;
 }
 export async function enumerate(
   root: string,
@@ -420,7 +422,7 @@ export async function enumerate(
       const abs = path.join(root, p),
         st = await fs.lstat(abs);
       if (st.isDirectory()) {
-        files.push({ path: p, type: "directory", mode: archiveMode(st.mode) });
+        files.push({ path: p, type: "directory", mode: archiveMode(st.mode, true) });
         await walk(p);
       } else if (st.isSymbolicLink()) {
         const link = await fs.readlink(abs);
