@@ -1,3 +1,4 @@
+import { prepareFixtureImage } from "./docker-fixture-image.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -38,7 +39,7 @@ test("real PostgreSQL 15-to-16 restore and older-client capture refusal", async 
     };
   };
   for (let i = 0; i < 2; i++) {
-    tool("docker", ["pull", `postgres:${15 + i}-alpine`]);
+    prepareFixtureImage(`postgres:${15 + i}-alpine`);
     tool("docker", [
       "run",
       "-d",

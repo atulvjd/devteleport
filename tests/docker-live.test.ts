@@ -1,3 +1,4 @@
+import { prepareFixtureImage } from "./docker-fixture-image.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -35,7 +36,7 @@ test("live named-volume capture and independent restore; existing-volume refusal
       } catch {}
     await fs.rm(temp, { recursive: true, force: true });
   });
-  docker("pull", "python:3.13-alpine");
+  prepareFixtureImage("python:3.13-alpine");
   docker("volume", "create", source);
   docker(
     "run",
