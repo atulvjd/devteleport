@@ -49,6 +49,31 @@ The store uses SHA-256 content IDs, scrypt-derived keys and AES-256-GCM encrypti
 
 Publication uses new files and atomic no-overwrite hard links. Existing objects are authenticated before reuse. An incomplete capture cannot publish a complete checkpoint before its objects are written. A failed capture may leave unreferenced encrypted objects or private work directories; `fsck` reports these without deleting them. Abrupt failures in the established archive engine may leave private plaintext recovery staging as documented in the security guide. Retain backups; integrity checks detect damage and do not repair it or guarantee recovery after storage failure.
 
-Keep the entire store and passphrase. Copying one checkpoint metadata file is insufficient. Deleting a shared object can break multiple checkpoints. Export a standalone archive before sharing a single checkpoint. No garbage collection, checkpoint deletion, chunk-level deduplication or remote synchronization is implemented.
+Keep the entire store and passphrase. Copying one checkpoint metadata file is insufficient. Deleting a shared object can break multiple checkpoints. Export a standalone archive before sharing a single checkpoint. Explicit deletion is available in 0.2.7. No automatic orphan collection, chunk-level deduplication or remote synchronization is implemented.
 
 Deduplication works on complete payloads. Editing one byte of a large file stores another full version. Captures still scan the project and produce an encrypted intermediate full archive; restore/export reconstruct a full encrypted archive. Storage savings do not imply faster capture or reduced peak temporary disk usage. Existing archive limits remain, and integrity enumeration is capped at 100,000 checkpoints and 100,000 objects. Filesystems must support hard links. This feature does not add universal migration, process-memory capture, notarization or automatic updates.
+
+## Checkpoint cleanup
+
+Use a local filesystem with hard links and directory sync. Back up the entire store, including work records. Stop older clients before deletion. In Snapshot library, list checkpoints, choose one, preview deletion and verify its name and ID. The second confirmation is permanent. Shared content is retained. Use the integrity check to find incomplete work.
+
+The CLI accepts full checkpoint IDs. Replace STORE, ID and TOKEN with your location, checkpoint and current preview planId. Omission of approval or use of --dry-run always previews deletion.
+
+```sh
+devteleport fsck STORE
+devteleport store-list STORE
+devteleport store-delete ID --store STORE
+devteleport store-delete ID --store STORE --plan-id TOKEN --approve-cleanup
+devteleport fsck STORE
+```
+
+If the store changes, repeat the preview and review the new estimate. An unrelated interrupted capture blocks cleanup. Preserve its work directory for diagnosis. Do not remove objects by hand.
+
+### Interrupted cleanup
+
+1. Close all writers. Run fsck with the store passphrase. Check coordination, interruptedCleanup, missing and corrupt. Stop on damage and recover from an independent backup.
+2. For an abandoned local lease, use the exact filename reported under coordination with `devteleport store-unlock STORE LEASE --approve-cleanup`. This authenticates the store and refuses active, foreign or unverifiable owners. Never force unlock based on age. A stranded gate, invalid lease or unknown host needs offline investigation. Keep a copy and use a verified backup if ownership cannot be proven.
+3. Repeat fsck. For an interrupted ID, use **Review interrupted cleanup** or preview with store-delete even if the checkpoint is no longer listed. Verify the revised plan before confirming. Retry recomputes references and counts only bytes removed by this attempt.
+4. Recheck integrity and restore a surviving checkpoint into a fresh folder. A cleanup failure after metadata removal does not roll the checkpoint back.
+
+See [implementation and limitations](RELIABILITY-0.2.7.md) for locking and accounting.

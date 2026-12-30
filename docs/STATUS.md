@@ -1,3 +1,7 @@
+## 0.2.7 prerelease · 30 December 2026
+
+[Engineering report](RELEASE-0.2.7.md) and [recovery guidance](SNAPSHOT-STORE.md#interrupted-cleanup). Final npm test passed 150/150. Native verification passed 24/24 on the M4 with digest-checked local ARM64 Docker images. Live Docker and PostgreSQL 15-to-16 tests passed. Fresh registry pulls stalled. Remote CI, physical two-Mac testing and Apple distribution trust remain open. See the [GitHub prerelease](https://github.com/atulvjd/devteleport/releases/tag/v0.2.7) for the installer. Earlier release notes below are historical. · [Stress results](EXTREME-0.2.7.md)
+
 # DevTeleport development status — 2026-12-07
 
 **v0.2.6 publication confirmed.** [GitHub prerelease](https://github.com/atulvjd/devteleport/releases/tag/v0.2.6) is public with the single final DMG. GitHub reports uploaded size 121,428,382 bytes and SHA-256 `2cadb4a76ea1adfe8d221f5d784ce3d1bc5aac7ec39720da6f8d045a112b786e`, matching the locally verified artifact. Hosted applications, integrations, Intel Mac core and Linux core passed; Apple Silicon core was cancelled, and the incomplete job was rerun. Do not claim all hosted jobs passed until that rerun completes. Local final gate remains 24 stages/134 tests PASS. Old v0.2.5 draft preserved; npm unchanged.
