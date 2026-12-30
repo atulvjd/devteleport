@@ -1,0 +1,57 @@
+name: Native desktop installers
+on:
+  push:
+    branches: [test/windows-linux-desktop]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installer:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: npm run check
+      - run: npm run package:desktop -- --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Install and exercise the Debian package
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth ./dist/desktop/*.deb
+          export DEVTELEPORT_APP_BINARY="$(readlink -f /usr/bin/devteleport-desktop)"
+          xvfb-run -a node scripts/desktop-portable.mjs
+          sha256sum dist/desktop/*.deb
+      - name: Install and exercise the Windows setup program
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem dist/desktop/*-setup.exe
+          $dest = Join-Path $env:RUNNER_TEMP 'DevTeleport'
+          $setup = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$dest" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Installer failed with $($setup.ExitCode)" }
+          $env:DEVTELEPORT_APP_BINARY = Join-Path $dest 'DevTeleport.exe'
+          if (!(Test-Path $env:DEVTELEPORT_APP_BINARY)) { throw "Missing installed executable" }
+          node scripts/desktop-portable.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-FileHash $installer.FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DevTeleport-${{ runner.os }}-x64
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            dist/desktop/*-setup.exe
+            dist/desktop/*.deb
