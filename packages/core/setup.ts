@@ -1016,6 +1016,8 @@ export async function setupDirectory(
     for (const entry of await fs.readdir(path.join(root, dir), {
       withFileTypes: true,
     })) {
+      // Restore adds this reserved directory outside the workspace entry budget.
+      if (!dir && entry.name === ".devteleport" && entry.isDirectory()) continue;
       if (++visited > 50000)
         throw new Error(
           "Setup scan exceeds 50,000 entries. Choose a smaller project.",

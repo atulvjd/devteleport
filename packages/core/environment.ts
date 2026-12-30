@@ -99,6 +99,8 @@ export async function scanEnvironment(
     for (const item of await fs.readdir(path.join(root, relative), {
       withFileTypes: true,
     })) {
+      // Restore adds this reserved directory outside the workspace entry budget.
+      if (!relative && item.name === ".devteleport" && item.isDirectory()) continue;
       if (++visited > 50000)
         throw new Error(
           "Environment review exceeds 50,000 entries. Choose a smaller project.",
