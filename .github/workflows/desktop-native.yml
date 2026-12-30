@@ -55,3 +55,47 @@ jobs:
           path: |
             dist/desktop/*-setup.exe
             dist/desktop/*.deb
+  fixtures:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/build-backend.mjs
+      - run: node scripts/snapshot-interop.mjs capture
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fixtures-${{ runner.os }}
+          path: dist/exchange/*.dtp
+          if-no-files-found: error
+          retention-days: 1
+  exchange:
+    needs: fixtures
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/build-backend.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fixtures-*
+          path: dist/exchange
+          merge-multiple: true
+      - run: node scripts/snapshot-interop.mjs restore
